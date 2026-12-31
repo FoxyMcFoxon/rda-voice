@@ -1,4 +1,4 @@
--- RDA Server Voice 0.7.15. Install on the server only, with the offline
+-- RDA Server Voice 0.7.16. Install on the server only, with the offline
 -- Auris base addon. Player authorization stays in the RDA game modules.
 if CLIENT then return end
 local id,consent="RDA715_OfflineSpeech","RDA715_Consent"
@@ -22,7 +22,7 @@ local function permitted(p)
 end
 local function enabled(p)
     return current and master:GetBool() and IsValid(p) and p.RDAListenConsent==true
-        and p:IsPlayer() and not p:IsBot() and p:Alive() and not p:InVehicle()
+        and p:IsPlayer() and not p:IsBot() and p:Alive() and (not p:InVehicle() or RDA_TACTICAL and RDA_TACTICAL.PilotSpeech~=nil)
         and p:GetObserverMode()==OBS_MODE_NONE and permitted(p)
 end
 local adapter={
@@ -63,11 +63,12 @@ net.Receive(consent,function(bits,p)
     if p.RDAListenConsent or not current or not master:GetBool() or (p.RDAConsentDue or 0)>CurTime() then return end
     p.RDAConsentDue=CurTime()+.45
     set(p,true)
-    p:ChatPrint("[RDA] Server voice enabled. Use your normal voice key near your squad or Parker. Turn it off in Q > RDA SEC-OPS > RP radio & voice.")
+    p:ChatPrint("[RDA] Server voice enabled. Use your normal voice key near your squad, your pilot or Parker. Turn it off in Q > RDA SEC-OPS > RP radio & voice.")
 end)
 hook.Add("PlayerDisconnected",id,function(p) api.Cancel(p);p.RDAListenConsent=nil end)
 hook.Add("PlayerDeath",id,function(p) api.Cancel(p) end)
 hook.Add("PlayerEnteredVehicle",id,function(p) api.Cancel(p) end)
+hook.Add("PlayerLeaveVehicle",id,function(p) api.Cancel(p) end)
 local function refresh()
     local ok,why=api.Ready()
     if not ok and attempt<=CurTime() then
@@ -76,7 +77,7 @@ local function refresh()
     end
     local supported=engine.ActiveGamemode()=="sandbox" or public:GetBool()
         or next(hook.GetTable().RDA_LocalVoicePublic or {})~=nil
-    if not bridge() then ok=false;why="Load RDA NextBots 0.7.15 or newer."
+    if not bridge() then ok=false;why="Load RDA NextBots 0.7.16 or newer."
     elseif not master:GetBool() then ok=false;why="Disabled by server."
     elseif not supported then ok=false;why="Set a public voice policy for this gamemode." end
     if why~=reason then print("[RDA Server Voice] "..tostring(why)) end

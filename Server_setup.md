@@ -1,6 +1,6 @@
-# RDA Server Voice · 0.7.15
+# RDA Server Voice · 0.7.16
 
-Use normal Garry’s Mod voice chat near a squadmate or Parker. This optional server addon connects the RDA addons to the local English speech engine in [Auris v1.4.0](https://github.com/ds-kimi/Auris/releases/tag/v1.4.0). Players receive Lua through GMod as usual. They don't install a Windows app, a model or a native module.
+Use normal Garry’s Mod voice chat near a squadmate, an AI pilot or Parker. This optional server addon connects the RDA addons to the local English speech engine in [Auris v1.4.0](https://github.com/ds-kimi/Auris/releases/tag/v1.4.0). Players receive Lua through GMod as usual. They don't install a Windows app, a model or a native module.
 
 ## What players do
 
@@ -9,17 +9,25 @@ Use normal Garry’s Mod voice chat near a squadmate or Parker. This optional se
 3. Near Parker, try “Selfridge” or “Parker, where are the trucks?” Near a soldier from your own squad, say “on me”, “single column on me”, “check that out” or “secure the area”. Say “Squad, hold” for a one-word order. Keep aiming at the intended target until the order is acknowledged.
 4. To withdraw, choose **Stop server recognition** in the same menu. Also untick **Use RDA Voice on this PC** if you previously enabled the desktop app and do not want that fallback.
 
-Parker requires clear sight within 154 Source units. One visible, eligible member of your own on-foot squad must stay within 400 units, with at most 96 units of vertical separation. The squad follows the order as a unit. The original listener, speaker, team, life, access and selected squad are checked again before an action. A nearby stranger, distant squad, crew inside a vehicle or another player’s squad cannot receive your local order. Use the existing radio or tactical controls for remote operations. Normal voice audibility to other players is unchanged.
+Parker requires clear sight within 154 Source units. One visible, eligible member of your own on-foot squad must stay within 400 units, with at most 96 units of vertical separation. For one to four soldiers, start with **you**, **you two**, **you three** or **you four**. Point at the first soldier as you press your voice key, then aim at the destination. Everyone you address must be in earshot. Say **full squad, on me** to bring them back. The original listener, speaker, team, life, access and selected squad are checked again before an action. A nearby stranger, a distant squad and another player’s squad cannot receive your local order. Use the existing radio or tactical controls for remote operations. Normal voice audibility to other players is unchanged.
+
+### Aircraft and special orders
+
+For pilot commands, stand within 400 units of one visible, authorized AI cockpit or sit in that aircraft as a passenger. Start with **Pilot**. Try “Pilot, take us up”, “Pilot, fly over there” and “Pilot, land there”. Keep the destination in sight until acknowledged. A human pilot, changing seats, a different aircraft or an unavailable action blocks the order. The server bridge from 0.7.15 only supported players on foot. Update it along with the gameplay addons.
+
+For a special order, aim at a hostile NPC. An assault soldier, breacher or support gunner in the addressed group needs the Avatar equipment pack and a clear shot. **Gas** is a short nonlethal game effect that slows nearby hostile NextBots or makes standard NPCs cower. **Burn** uses a short burst from the RDA flame rifle. The commands require a specialist within 850 and 460 game units of the target respectively. No AMP weapons are used. You may disable speech with the server controls below.
+
+Players can use the Commands tab in the optional Windows app as a reference. There is no need to run the app to play on a server with voice recognition. English recognition uses a vocabulary of phrases and variations. It can miss words or hear them incorrectly. Use one direct command at a time and check the response.
 
 ## Before installing
 
-Use a stopped, backed-up 64-bit dedicated server. Install **RDA NextBots 0.7.15** and its dependencies. Install **RDA Tactical Map 0.7.15** as well for squad commands. Access to these Workshop addons is separate from this public download. The server administrator must be able to install native modules. Check the [upstream requirements and license](https://github.com/ds-kimi/Auris/tree/v1.4.0) before deploying.
+Use a stopped, backed-up 64-bit dedicated server. Install **RDA NextBots 0.7.16** and its dependencies. Install **RDA Tactical Map 0.7.16** as well for squad commands. Access to these Workshop addons is separate from this public download. The server administrator must be able to install native modules. Check the [upstream requirements and license](https://github.com/ds-kimi/Auris/tree/v1.4.0) before deploying.
 
 Choose a dedicated Auris setup with no logger, subtitles extension, Discord relay, custom transcription subscriber, or cloud backend. The bridge checks for competing consumers and expects a local model. Inform players before enabling the module. Auris temporarily buffers game voice on the server, including voice before the transcription decision. RDA only submits eligible, opted-in speech for local transcription and does not save audio files or log transcripts. Normal speech within earshot can be processed even if it is not an order. Recognition can make mistakes. Use the server policy below to exclude private channels. This addon cannot control recordings made by other software.
 
 ## Install on the server
 
-1. Extract **RDA_Server_Voice_v0.7.15.zip** into the server’s **garrysmod** folder. It includes the RDA bridge and a copy of the free Auris base Lua addon configured for one CPU worker. Do not mix it with another Auris installation.
+1. Extract **RDA_Server_Voice_v0.7.16.zip** into the server’s **garrysmod** folder. It includes the RDA bridge and a copy of the free Auris base Lua addon configured for one CPU worker. Do not mix it with another Auris installation.
 2. Download the matching upstream CPU module for [Windows x64](https://github.com/ds-kimi/Auris/releases/download/v1.4.0/auris-v1.4.0-gm_auris_win64-cpu.zip) or [Linux x64](https://github.com/ds-kimi/Auris/releases/download/v1.4.0/auris-v1.4.0-gm_auris_linux64-cpu.zip). Put the extracted **gmsv_auris_win64.dll** or **gmsv_auris_linux64.dll** in **garrysmod/lua/bin/**. Keep the upstream filename, including .dll on Linux.
 3. Download the [English ACFT model from FUTO](https://voiceinput.futo.org/VoiceInput/base_en_acft_q8_0.bin) into **garrysmod/data/auris/base_en_acft_q8_0.bin**. Create missing directories. See **Dependencies.sha256** for the files used in verification.
 4. For custom gamemodes, configure the local public voice policy below. Start the server and run **rda_server_voice_status** in the server console. Look for **Local Auris**. If the option doesn't appear in Q, check the module, model, RDA versions and policy. Restart after changing dependencies.

@@ -10,7 +10,7 @@ function Invoke-RdaVoiceBuildTool([string]$file,[string]$mode,[string]$outpath){
     if($mode -eq 'selftest'){Get-Content -LiteralPath $outpath -Encoding UTF8}
     if($proc.ExitCode -ne 0){throw "Error in $mode"}
 }
-$compilerArgs=@('/nologo','/codepage:65001','/target:winexe','/platform:anycpu','/optimize+','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',"/reference:$speech")
+$compilerArgs=@('/nologo','/codepage:65001','/target:winexe','/platform:anycpu','/optimize+','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',"/reference:$speech","/resource:$PSScriptRoot\Commands.tsv,RdaVoice.Commands.tsv")
 $src=@("$PSScriptRoot\RdaVoice.cs","$PSScriptRoot\Display.cs")
 & $cs @compilerArgs "/out:$dir\RdaIconBuild.exe" @src
 if($LASTEXITCODE){throw "Compiler error"}

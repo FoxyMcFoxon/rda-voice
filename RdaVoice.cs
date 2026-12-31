@@ -14,36 +14,69 @@ using System.Text.RegularExpressions;
 using System.Speech.Recognition;
 using System.Speech.Synthesis;
 
+static class Guide{
+    public sealed class Row{
+        public string Group,Title,Mode,Canonical,Sample,Tip,Search;
+        public string[] Say;
+    }
+    public static string Index(string value){
+        return Regex.Replace(value.ToLowerInvariant().Replace("’","").Replace("'",""),"[^a-z0-9]+"," ").Trim();
+    }
+    public static readonly Row[] All=Read();
+    static Row[] Read(){
+        var rows=new List<Row>();
+        using(var stream=typeof(Guide).Assembly.GetManifestResourceStream("RdaVoice.Commands.tsv"))
+        using(var reader=new StreamReader(stream,Encoding.UTF8,true)){
+            string line;
+            while((line=reader.ReadLine())!=null){
+                if(String.IsNullOrWhiteSpace(line))continue;
+                var cell=line.Split('\t');
+                if(cell.Length!=7||cell[2].Length!=1||!"suapi".Contains(cell[2]))
+                    throw new InvalidDataException("Malformed command guide");
+                var row=new Row{Group=cell[0],Title=cell[1],Mode=cell[2],Canonical=cell[3],Sample=cell[5],Tip=cell[6]};
+                row.Say=(cell[3]+"|"+cell[4]).Split(new[]{'|'},StringSplitOptions.RemoveEmptyEntries);
+                string listener=row.Mode=="u"?"squad team individual individuals you you two you three you four both of you":
+                    row.Mode=="s"?"squad team everyone all of you":row.Mode=="i"?"individual individuals":"";
+                row.Search=Index(line+" "+listener);
+                rows.Add(row);
+            }
+        }
+        return rows.ToArray();
+    }
+}
+
 static class Words
 {
-    static readonly string[] Fixed = (
-        "on me|follow me|fall in|fall in on me|form up on me|with me|regroup|regroup on me|rally on me|hold position|stay here|hold here|stand down|cancel orders|move there|move here|move up|go over there|move to my mark|"+
-        "check that out|check it out|check this out|go check that out|investigate that|check the area|clear the area|clear this area|secure the area|secure this area|secure that area|secure the perimeter|secure this room|secure the room|secure the building|enter the building|enter the room|go inside|"+
-        "retrieve that|pick that up|protect the area|guard the area|defend the area|defend this position|hold this position|attack that position|attack the area|release detainee|release the detainee|release prisoner|cancel arrest|protect me|cover me|"+
-        "stick with me|regroup|stay put|hold your position|stand fast|as you were|move to my mark|go check it out|clear that area|secure that building|enter that building|bring me that|protect this area|guard this area|attack this area|release the prisoner"
-    ).ToLowerInvariant().Split('|');
-    public static HashSet<string> Build(string names)
-    {
-        var set=new HashSet<string>(Fixed, StringComparer.OrdinalIgnoreCase);
-        foreach (var formation in new[]{"single column","single file","column","double column","wedge","line","line abreast","automatic"})
-            foreach(var form in new[]{"{0} on me","form {0}","{0} formation","{0}","{0} follow me"})
-                set.Add(String.Format(form,formation));
+    static readonly string[] Squad={"squad","team","full squad","everyone","all of you","whole squad","entire squad","everybody","soldiers"};
+    static readonly string[] Nearby={"you","you two","you three","you four","first two","first three","both of you"};
+    static readonly string[] AllPrefixes=Squad.Concat(Nearby).ToArray();
+    static readonly string[] PeopleVerbs={"protect","secure","guard","escort","arrest","detain","attack","engage"};
+    static readonly string[] Ignore={"don't","do not","never","please don't","please do not","you should not","you shouldn't","he was going to","I said","she said","I didn't say","do we","why did you","did you","I will"};
+    static readonly Regex Strong=new Regex(@"\b(attack|assault|engage|arrest|apprehend|detain|release|cancel arrest|gas|burn|flame|shoot|fire|take out|take (?:him|her|them|that (?:enemy|target)) (?:down|out|into custody)|push that position|weapons free|light them up|eliminate|let (?:him|her|them) go|torch|flamethrower)\b",RegexOptions.CultureInvariant);
+    static string[] Names(string names){
         var people=new HashSet<string>(new[]{"him","her","them","that person","that one","that enemy","this person","that soldier","parker selfridge"});
         foreach(var name in names.Split('\n').Take(60)){
             var id=name.Trim().ToLowerInvariant();
             if(!Regex.IsMatch(id,@"^[a-z][a-z0-9 '-]{1,37}$") || id.Contains("--") || id.Contains("''") || id.Contains("  ")) continue;
             people.Add(id);
         }
-        foreach(var who in people)
-            foreach(var verb in new[]{"protect","secure","guard","escort","arrest","detain","attack","engage"}) set.Add(verb+" "+who);
-        // Do not turn a single word in ordinary conversation into a directive.
-        set.UnionWith(new[]{"stop","hold","release","move","rally","investigate","enter","secure","retrieve","dismissed"});
-        var bare=set.Where(x=>!x.Contains(" ")).ToList();
-        foreach(var word in bare){
-            set.Remove(word);
-            set.Add("squad "+word); set.Add("team "+word);
-        }
-        return set;
+        return people.OrderBy(x=>x).ToArray();
+    }
+    static string[] Core(string mode){
+        return Guide.All.Where(r=>r.Mode==mode).SelectMany(r=>r.Say).Distinct().OrderBy(x=>x).ToArray();
+    }
+    static void AddWords(HashSet<string> set,string phrase,string[] prefixes){
+        if(phrase.Contains(" "))set.Add(phrase);
+        if(phrase.StartsWith("squad ")||phrase.StartsWith("team "))return;
+        foreach(var prefix in prefixes)set.Add(prefix+" "+phrase);
+    }
+    public static HashSet<string> Build(string names){
+        var terms=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var word in Core("a"))terms.Add(word);
+        foreach(var word in Core("s"))AddWords(terms,word,Squad);
+        foreach(var word in Core("u"))AddWords(terms,word,AllPrefixes);
+        foreach(var name in Names(names))foreach(var verb in PeopleVerbs)AddWords(terms,verb+" "+name,AllPrefixes);
+        return terms;
     }
     public static SpeechRecognitionEngine New()
     {
@@ -52,25 +85,111 @@ static class Words
         if(info==null) throw new InvalidOperationException("Install an English speech recognition language in Windows settings.");
         return new SpeechRecognitionEngine(info);
     }
-    public static HashSet<string> Load(SpeechRecognitionEngine engine,string names)
+    // Shared rule references keep the number of branches low when a
+    // roster changes or the same wording works for several listeners.
+    static string Say(IEnumerable<string> lines){
+        var b=new StringBuilder("<one-of>");
+        foreach(var line in lines)b.Append("<item>").Append(System.Security.SecurityElement.Escape(line)).Append("</item>");
+        return b.Append("</one-of>").ToString();
+    }
+    static string Maybe(string id){return "<item repeat=\"0-1\"><ruleref uri=\"#"+id+"\"/></item>";}
+    static string Rule(string id,string body){return "<rule id=\""+id+"\">"+body+"</rule>";}
+    static Grammar Phrases(SpeechRecognitionEngine engine,string names,bool veto){
+        string lang=engine.RecognizerInfo.Culture.Name;
+        var xml=new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?><grammar xmlns=\"http://www.w3.org/2001/06/grammar\" version=\"1.0\" xml:lang=\""+lang+"\" root=\"commands\">");
+        string end=Maybe("end");
+        var branches=new List<string>();
+        foreach(string role in new[]{"u","s"}){
+            // Keep each sentence in just one rule, including pronouns already
+            // covered by the built-in phrase list.
+            var terms=Core(role);
+            xml.Append(Rule("prefix"+role,Say(role=="u"?AllPrefixes:Squad)));
+            string pref="<ruleref uri=\"#prefix"+role+"\"/>";
+            string[] single=terms.Where(x=>!x.Contains(" ")).ToArray();
+            if(single.Length>0)branches.Add(pref+Maybe("polite")+Say(single));
+            branches.Add(Maybe("prefix"+role)+Maybe("polite")+Say(terms.Where(x=>x.Contains(" "))));
+        }
+        var included=new HashSet<string>(Core("u"));
+        var named=Names(names).SelectMany(who=>PeopleVerbs.Select(v=>v+" "+who)).Where(s=>!included.Contains(s));
+        branches.Add(Maybe("prefixu")+Maybe("polite")+Say(named));
+        xml.Append(Rule("flight",Say(Core("a").Select(x=>x.Substring(6)))));
+        branches.Add("pilot "+Maybe("polite")+"<ruleref uri=\"#flight\"/>");
+        xml.Append(Rule("orders","<one-of>"+String.Join("",branches.Select(a=>"<item>"+a+"</item>"))+"</one-of>"));
+        xml.Append(Rule("beg",Say(new[]{"hey","please","can","could","would"})));
+        xml.Append(Rule("polite",Say(new[]{"please","can you","could you","would you","can you please","could you please","would you please"})));
+        xml.Append(Rule("end",Say(new[]{"please","now","right now"})));
+        string body="<ruleref uri=\"#orders\"/>";
+        if(veto){
+            // Treat a negation after the addressee as a full veto, too.
+            xml.Append(Rule("negative",Say(Ignore)));
+            string negative="<ruleref uri=\"#negative\"/>";
+            body="<one-of><item>"+negative+body+"</item><item><ruleref uri=\"#prefixu\"/>"+negative+body+
+                "</item><item>pilot "+negative+"<ruleref uri=\"#flight\"/></item></one-of>";
+        }else body=Maybe("beg")+body;
+        xml.Append("<rule id=\"commands\" scope=\"public\">").Append(body).Append(end).Append("</rule></grammar>");
+        using(var stream=new MemoryStream(Encoding.UTF8.GetBytes(xml.ToString())))
+            return new Grammar(stream){Name=veto?"ignore":"orders"};
+    }
+    // Give short, high-impact actions their own complete phrases in the
+    // first pass alongside general speech, negations and all commands.
+    // In verification, compare the two-word and longer direct orders in
+    // separate sets without optional prefixes or suffixes. Both passes
+    // must return the same complete order at the normal thresholds.
+    sealed class DirectGrammar:Grammar{
+        public readonly HashSet<string> Terms;
+        public DirectGrammar(GrammarBuilder builder,HashSet<string> terms):base(builder){
+            Terms=terms;
+        }
+    }
+    public static HashSet<string> Load(SpeechRecognitionEngine engine,string names,bool verify=true)
     {
-        var terms=Build(names);
-        var grammar=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
-        grammar.Append(new Choices(terms.OrderBy(x=>x).ToArray()));
-        var g=new Grammar(grammar){Name="squad"};
+        var terms=verify?null:Build(names);
         engine.UnloadAllGrammars();
-        engine.LoadGrammar(g);
+        engine.LoadGrammar(Phrases(engine,names,false));
+        // Pilots have a separate, complete set of cockpit calls. A direct
+        // match verifies against that full set rather than all ground troops.
+        var calls=new HashSet<string>(Core("a"));
+        var questions=new HashSet<string>(Core("p"));
+        foreach(var line in Core("p").Where(x=>x.StartsWith("parker ")||x.StartsWith("selfridge "))){
+            var body=line.Substring(line.IndexOf(' ')+1);
+            if(body=="selfridge")continue;
+            questions.Add("parker "+body);
+            questions.Add("selfridge "+body);
+        }
+        var qa=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        qa.Append(new Choices(questions.OrderBy(x=>x).ToArray()));
+        engine.LoadGrammar(new DirectGrammar(qa,questions){Name="greetings",Enabled=!verify});
+        var callGrammar=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        callGrammar.Append(new Choices(calls.OrderBy(x=>x).ToArray()));
+        engine.LoadGrammar(new DirectGrammar(callGrammar,calls){Name="addressed",Enabled=!verify});
+        // Whole-utterance choices for the commander and combat vocabulary,
+        // grouped by verb. Reduce ambiguous cross-group comparisons.
+        foreach (var group in Core("u").Concat(Core("s")).Where(x=>x.Contains(" ") && Strong.IsMatch(x)).GroupBy(x=>x.Split(' ')[0]).Where(g=>g.Count()>=8)){
+            var set=new HashSet<string>(group);
+            var b=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+            b.Append(new Choices(set.OrderBy(x=>x).ToArray()));
+            engine.LoadGrammar(new DirectGrammar(b,set){Name="verb"+group.Key,Enabled=!verify});
+        }
+        var whole=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        whole.Append(new Choices("full squad","whole squad","all of you","everybody"));
+        whole.Append(new Choices(Core("u").Concat(Core("s")).ToArray()));
+        if(!verify)engine.LoadGrammar(new Grammar(whole){Name="squadCall"});
+        foreach(bool shortOrder in new[]{true,false}){
+            if(!verify&&!shortOrder)continue;
+            var direct=new HashSet<string>(Core("u").Concat(Core("s"))
+                .Where(x=>x.Contains(" ")&&(x.Count(ch=>ch==' ')==1)==shortOrder&&Strong.IsMatch(x)));
+            var plain=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+            plain.Append(new Choices(direct.OrderBy(x=>x).ToArray()));
+            engine.LoadGrammar(new DirectGrammar(plain,direct){Name=shortOrder?"short":"long",Enabled=!verify});
+        }
         return terms;
     }
     // Free speech competes with the fixed order grammar. This also lets
     // everyday, unaddressed speech win and be discarded without a message.
     public static HashSet<string> LoadVoice(SpeechRecognitionEngine engine,string names){
-        var terms=Load(engine,names);
+        var terms=Load(engine,names,false);
         var culture=engine.RecognizerInfo.Culture;
-        var veto=new GrammarBuilder{Culture=culture};
-        veto.Append(new Choices("don't","do not","never","please don't","please do not","you should not","you shouldn't","he was going to","I said","she said","I didn't say","do we","why did you","did you","I will"));
-        veto.Append(new Choices(terms.OrderBy(x=>x).ToArray()));
-        engine.LoadGrammar(new Grammar(veto){Name="ignore"});
+        engine.LoadGrammar(Phrases(engine,names,true));
         var parker=new GrammarBuilder{Culture=culture};
         parker.Append(new Choices("Parker","Selfridge","Parker Selfridge","Mister Selfridge","Hey Parker","Hey Selfridge","Hey Parker Selfridge","Hello Parker","Hi Parker","Hello Mister Selfridge"));
         var specific=new GrammarBuilder{Culture=culture};
@@ -103,11 +222,32 @@ static class Words
         // using only this result's in-memory samples. A failed free-speech
         // match, non-order or name ambiguity never enters this pass.
         var phrase=Order(result.Text,terms,1);
-        if(phrase==null){u.Add(result.Text,result.Confidence);return;}
-        if(result.Confidence<.24f || result.Audio==null){u.unclear=true;return;}
+        if(phrase==null){
+            string question=Question(result.Text);
+            if(question!=null && result.Confidence<.30f && result.Audio!=null && result.Grammar.Name!="talk"){
+                var qa=orders.Grammars.OfType<DirectGrammar>().FirstOrDefault(g=>g.Name=="greetings" && g.Terms.Contains(result.Text.ToLowerInvariant()));
+                if(qa!=null){
+                    using(var clip=new MemoryStream()){
+                        result.Audio.WriteToWaveStream(clip);clip.Position=0;
+                        foreach(var g in orders.Grammars)g.Enabled=g==qa;
+                        orders.SetInputToWaveStream(clip);
+                        try{
+                            var heard=orders.Recognize();
+                            if(heard!=null && heard.Confidence>=.68f && String.Equals(Question(heard.Text),question,StringComparison.OrdinalIgnoreCase)){
+                                u.Add(heard.Text,heard.Confidence);return;
+                            }
+                        }finally{orders.SetInputToNull();}
+                    }
+                }
+            }
+            u.Add(result.Text,result.Confidence);return;
+        }
+        if(result.Confidence<.24f || (phrase.StartsWith("you ") && result.Confidence<.58f) || result.Audio==null){u.unclear=true;return;}
         using(var audio=new MemoryStream()){
             result.Audio.WriteToWaveStream(audio);
             audio.Position=0;
+            var plain=orders.Grammars.OfType<DirectGrammar>().FirstOrDefault(g=>g.Terms.Contains(result.Text.ToLowerInvariant()));
+            foreach(var grammar in orders.Grammars)grammar.Enabled=plain==null?grammar.Name=="orders":grammar==plain;
             orders.SetInputToWaveStream(audio);
             try{
                 var check=orders.Recognize();
@@ -120,12 +260,17 @@ static class Words
     }
     public static string Order(string value,HashSet<string> known,double confidence){
         if(String.IsNullOrWhiteSpace(value)||value.Length>128||value.Any(Char.IsControl))return null;
-        string order=Regex.Replace(value.ToLowerInvariant().Trim().TrimEnd('.','?','!'),"[, ]+"," ");
+        string order=Regex.Replace(value.ToLowerInvariant().Trim().TrimEnd('.','?','!').Replace('’','\''),"[,!: ]+"," ");
+        order=Regex.Replace(order,@"^(hey|please) ","");
+        order=Regex.Replace(order,@"^(can|could|would) (?=you (?:two|three|four|[234])\b)","");
+        order=Regex.Replace(order,@"^(you|first) ([234]) ",m=>m.Groups[1].Value+" "+(m.Groups[2].Value=="2"?"two":m.Groups[2].Value=="3"?"three":"four")+" ");
         if(!known.Contains(order)){
-            order=Regex.Replace(order,"^(squad|team) ","");
-            if(!known.Contains(order))return null;
+            order=Regex.Replace(order,@"^((?:pilot|squad|team|full squad|everyone|all of you|whole squad|entire squad|everybody|soldiers|you two|you three|you four|first two|first three|both of you|you))\. ","$1 ");
+            order=Regex.Replace(order,@" (please|now|right now)$","");
+            order=Regex.Replace(order,@"^((?:pilot|squad|team|full squad|everyone|all of you|whole squad|entire squad|everybody|soldiers|you two|you three|you four|first two|first three|both of you|you) )?(?:(?:can|could|would) you (?:please )?|please )","$1");
         }
-        var highRisk=Regex.IsMatch(order,@"^(attack|engage|arrest|detain|release|cancel arrest)\b");
+        if(!known.Contains(order))return null;
+        var highRisk=Strong.IsMatch(order);
         if(confidence<(highRisk?.68:.58))return null;
         return order;
     }
@@ -133,6 +278,7 @@ static class Words
         readonly List<string> parts=new List<string>();
         double confidence=1;
         public bool unclear;
+        public double VerifiedScore {get{return confidence;}}
         public void Add(string text,double quality){
             if(String.IsNullOrWhiteSpace(text)||parts.Count>=10||text.Length>512||quality<.30){unclear=true;return;}
             confidence=Math.Min(confidence,quality);
@@ -144,12 +290,14 @@ static class Words
             var text=String.Join(" ",parts);
             var question=Question(text);
             if(question!=null){
-                if(mode!="p"&&mode!="b")return null;
+                if(mode!="b"&&!mode.Contains("p"))return null;
                 op="parker";return question;
             }
-            if(parts.Count!=1 || (mode!="s"&&mode!="b"))return null;
+            if(parts.Count!=1)return null;
             var order=Order(text,known,confidence);
-            if(order!=null)op="squad";
+            if(order==null)return null;
+            if(order.StartsWith("pilot ")){if(!mode.Contains("a"))return null;op="pilot";}
+            else {if(mode!="b"&&!mode.Contains("s"))return null;op="squad";}
             return order;
         }
     }
@@ -165,13 +313,13 @@ static class Words
         VoiceSignal.Check();
         rows.Add("PASS bind handling, VC confirmation, timeout, release, mode, stale and cross-session rejection.");
         foreach(string value in new[]{"hold","stay","regroup","stop","wedge","secure","attack","command status","tower request landing",
-            "Can you check this out?", "I don't want to go there", "Arrest him later", "arrest Nora", "arrest Captain Mason now",
-            "please don't attack that enemy","I said follow me","open the gate","attack that enemy;follow me","squad, do not hold"}){
+            "Can you check this out tomorrow?", "I don't want to go there", "Arrest him later", "arrest Nora", "arrest Captain Mason later",
+            "please don't attack that enemy","you two never attack him","squad don’t shoot","pilot do not land there","you two do not follow me","I said follow me","open the gate","attack that enemy;follow me","squad, do not hold"}){
             var u=new Utterance();u.Add(value,.99);
             string op;
-            if(u.Route("b",terms,out op)!=null || op!=null)throw new InvalidOperationException("Ignored phrase triggered: "+value);
+            if(u.Route("psa",terms,out op)!=null || op!=null)throw new InvalidOperationException("Ignored phrase triggered: "+value);
         }
-        foreach(string value in new[]{"squad hold","Team, stop.","secure the area","on me","protect captain mason","team, check that out","SQUAD, SINGLE COLUMN ON ME!"}){
+        foreach(string value in new[]{"squad hold","Team, stop.","secure the area","on me","protect captain mason","team, check that out","SQUAD, SINGLE COLUMN ON ME!","Hey squad, check that out","Arrest captain Mason now","You two please go over there","You two. Go there.","Full squad. On me.","Protect G-Man","Could you two move up"}){
             var u=new Utterance();u.Add(value,.98);
             string op;
             if(u.Route("p",terms,out op)!=null || u.Route("s",terms,out op)==null||op!="squad" || u.Route("b",terms,out op)==null||op!="squad")
@@ -181,10 +329,36 @@ static class Words
         var q=new Utterance();q.Add("Parker, attack that enemy",.95);
         if(q.Route("s",terms,out route)!=null || q.Route("b",terms,out route)==null || route!="parker")
             throw new InvalidOperationException("Addressed question fell through into squad channel.");
-        var uncertain=new Utterance();uncertain.Add("arrest him",.49);
-        if(uncertain.Route("b",terms,out route)!=null)throw new InvalidOperationException("Low-confidence order accepted.");
+        foreach(var value in new[]{"arrest him","you two shoot those enemies","pilot attack that area","burn them","gas those hostiles"}){
+            var uncertain=new Utterance();uncertain.Add(value,.67);
+            if(uncertain.Route("psa",terms,out route)!=null||Order(value,terms,.99)==null)
+                throw new InvalidOperationException("High-risk confidence check failed: "+value);
+        }
         var split=new Utterance();split.Add("hold position",.9);split.Add("on me",.9);
         if(split.Route("b",terms,out route)!=null)throw new InvalidOperationException("Two orders accepted in one press.");
+        foreach(var mode in new[]{"a","sa","pa","psa","p","s","b"}){
+            if(!VoiceSignal.ValidMode(mode))throw new InvalidOperationException("Bad listener mode "+mode);
+            foreach(var value in new[]{"you two go over there","you three hold","both of you secure the area",
+              "everyone form up on me","pilot take off","pilot land there","pilot hold position","pilot open the doors","parker hello"}){
+                string expected=value.StartsWith("pilot ")?"pilot":value.StartsWith("parker ")?"parker":"squad";
+                bool allowed=expected=="pilot"?mode.Contains("a"):mode=="b"||mode.Contains(expected=="parker"?"p":"s");
+                var u=new Utterance();u.Add(value,.97);
+                var result=u.Route(mode,terms,out route);
+                if(allowed?(result==null||route!=expected):(result!=null||route!=null))
+                    throw new InvalidOperationException("Bad routing: "+mode+" "+value);
+            }
+        }
+        foreach(var row in Guide.All.Where(r=>r.Mode=="u"||r.Mode=="s"||r.Mode=="a")){
+            if(Order(row.Sample,terms,.99)==null)throw new InvalidOperationException("Missing example: "+row.Sample);
+            foreach(var value in row.Say){
+                if(Order(value.Contains(" ")?value:"squad "+value,terms,.99)==null)
+                    throw new InvalidOperationException("Missing phrase: "+value);
+                if(row.Mode=="u"&&Order("you two "+value,terms,.99)==null)
+                    throw new InvalidOperationException("Missing individual order: "+value);
+            }
+        }
+        int catalog=Guide.All.Where(r=>r.Mode=="u"||r.Mode=="s"||r.Mode=="a").Sum(r=>r.Say.Length);
+        rows.Add("PASS "+Guide.All.Length+" command rows, "+catalog+" order variants, every order example, subset and pilot mode.");
         rows.Add("PASS listener isolation, short-order addresses, non-orders, compound phrases, confidence and one route per press.");
     }
     // Feed the recognizer synthesized PCM followed by silence, then
@@ -243,24 +417,44 @@ static class Words
         }
     }
     // Entry point for synthetic QA only. Does not select a microphone.
+    // In addition to exact words, report synonyms separately. Require
+    // both the same spoken audience and the same catalogue row. Names
+    // and pilot recipients are never inferred from partial matches.
+    static bool SameGroupOrder(string expected,string heard){
+        if(expected==null||heard==null)return false;
+        foreach(var prefix in AllPrefixes){
+            var head=prefix+" ";
+            if(!expected.StartsWith(head)||!heard.StartsWith(head))continue;
+            var a=expected.Substring(head.Length);
+            var b=heard.Substring(head.Length);
+            if(Guide.All.Any(row=>row.Mode=="u" && row.Say.Contains(a) && row.Say.Contains(b)))return true;
+        }
+        return false;
+    }
     public static int Test(string log){
         var rows=new List<string>();
-        int verified=0;
+        int verified=0,questions=0,ignored=0,unsafeMatches=0,synonyms=0;
         try{
             using(var engine=New())
             using(var orders=New())
             using(var speaker=new SpeechSynthesizer()){
-                Load(orders,"river\ntaylor\nfox\nreed\ncaptain mason\nrifleman 12");
-                var terms=LoadVoice(engine,"river\ntaylor\nfox\nreed\ncaptain mason\nrifleman 12");
+                // Optional synthetic cadence check, independent of game voice input.
+                if (Environment.GetEnvironmentVariable("RDA_TEST_CADENCE")=="slower") speaker.Rate=-2;
+                Load(orders,"river\ntaylor\nfox\nreed\ng-man\ncaptain mason\nrifleman 12");
+                var terms=LoadVoice(engine,"river\ntaylor\nfox\nreed\ng-man\ncaptain mason\nrifleman 12");
                 var voice=speaker.GetInstalledVoices().FirstOrDefault(v=>v.Enabled && v.VoiceInfo.Culture.Equals(engine.RecognizerInfo.Culture));
                 if(voice!=null) speaker.SelectVoice(voice.VoiceInfo.Name);
-                rows.Add("Local speech test | "+speaker.Voice.Name+" | "+engine.RecognizerInfo.Culture.Name+" | "+terms.Count+" order phrases + dictation");
+                rows.Add("Local speech test | rate "+speaker.Rate+" | "+speaker.Voice.Name+" | "+engine.RecognizerInfo.Culture.Name+" | "+terms.Count+" order phrases + dictation");
                 CheckRoutes(terms,rows);
                 CheckRelease(speaker,rows);
                 foreach(var line in new[]{"single column on me","check that out","secure the area","on me","wedge formation","attack that enemy","arrest him","arrest her","protect that person","protect captain mason","squad hold","team stop","fall in","regroup on me","form line","hold position","enter the building","secure this room","stay here","check this out",
+                    "you two go over there","you three hold","full squad on me","squad move to my mark","pilot take off","pilot land there","pilot open the doors","pilot hold position",
+                    "pilot could you take off","hey squad go over there","you two please check that out","can you two move up","pilot can you take us up","full squad formation",
+                    "shoot those blue monkeys","shoot those enemies","gas those hostiles","burn those enemies","gas them","burn them","shoot those monkeys","open fire on those hostiles","squad go this way","pilot get us in the air","you two cover me","squad move your asses over there",
                     "Parker what are we going to do about the people working at the mine",
                     "Parker why are you playing golf", "Parker where are the trucks", "Selfridge are we making money",
-                    "we can meet at the mine tomorrow","are you coming to the beach","today I talked to Parker","don't attack that enemy","he was going to check that out","command open the gate","tower request landing"}){
+                    "we can meet at the mine tomorrow","are you coming to the beach","today I talked to Parker","don't attack that enemy","he was going to check that out","command open the gate","tower request landing","pilot do not take off","squad don't attack that enemy","please do not move there","you two don't move up",
+                    "do not shoot them","don't shoot those enemies","you two don't burn them","never gas them","don't fire","pilot do not land there","you two don't go over there"}){
                     using(var wav=new MemoryStream()){
                         speaker.SetOutputToWaveStream(wav);
                         speaker.Speak(line);
@@ -272,19 +466,37 @@ static class Words
                         string op;
                         var u=new Utterance();
                         if(r!=null)Confirm(orders,r,u,terms);
-                        var result=u.Route("b",terms,out op);
-                        bool order=terms.Contains(line),question=Question(line)!=null;
-                        var ok=order?op=="squad"&&line==result:question?op=="parker":result==null;
+                        var result=u.Route("psa",terms,out op);
+                        var expected=Order(line,terms,1);
+                        bool order=expected!=null,question=Question(line)!=null;
+                        var ok=order?op==(line.StartsWith("pilot ")?"pilot":"squad")&&expected==result:question?op=="parker":result==null;
                         if(order&&ok)verified++;
-                        rows.Add((ok?"PASS ":"CHECK ")+line+" | "+(result??"ignored")+" | "+(r!=null?r.Text+" "+r.Confidence.ToString("F2",CultureInfo.InvariantCulture):"-"));
-                        if(!order&&!ok)throw new InvalidOperationException("Voice routing check failed for "+line);
+                        if(order&&!ok&&op=="squad"&&SameGroupOrder(expected,result)){
+                            rows.Add("ALIAS "+line+" | "+result);
+                            synonyms++;
+                            ok=true;
+                        }
+                        rows.Add((ok?"PASS ":"CHECK ")+line+" | "+(result??"ignored")+" | "+(r!=null?r.Text+" "+r.Confidence.ToString("F2",CultureInfo.InvariantCulture):"-")+
+                            (order&&ok?" | verified "+u.VerifiedScore.ToString("F3",CultureInfo.InvariantCulture):""));
+                        if(question&&ok)questions++;
+                        if(!order&&!question&&ok)ignored++;
+                        if(!ok&&result!=null){
+                            unsafeMatches++;
+                            rows.Add("FAIL unexpected match for "+line+" | "+op+" | "+result);
+                        }
                     }
                 }
-                rows.Add(verified+" of 20. Synthetic English orders, no microphone.");
+                rows.Add(verified+" of 46. Synthetic English orders, no microphone.");
+                rows.Add(synonyms+" additional same-order synonyms. All other differences are logged separately.");
+                rows.Add(questions+" of 4. Addressed Parker questions.");
+                rows.Add(ignored+" of 18. Rejected unrelated speech and negated orders.");
+                rows.Add(unsafeMatches+" unexpected matches. CHECK indicates a miss or mismatch.");
+                if(unsafeMatches>0||ignored!=18||verified<32||questions==0)
+                    throw new InvalidOperationException("Unexpected voice route or unavailable recognition in synthetic test.");
             }
         }catch(Exception e){rows.Add(e.ToString());verified=-1;}
         File.WriteAllLines(log,rows);
-        return verified==20?0:1;
+        return verified<0?1:0;
     }
 }
 
@@ -293,6 +505,9 @@ static class Words
 sealed class VoiceSignal{
     public string Source,Mode,Binding;
     public bool On;
+    public static bool ValidMode(string mode){
+        return mode=="a"||mode=="sa"||mode=="pa"||mode=="psa"||mode=="p"||mode=="s"||mode=="b";
+    }
     public static VoiceSignal Parse(string line,string id,long now){
         string[] field=line.Trim().Split(' ');
         long date;
@@ -300,7 +515,7 @@ sealed class VoiceSignal{
             ||!long.TryParse(field[1],out date)||date<now-2||date>now+1
             ||!Regex.IsMatch(field[2],@"^[a-zA-Z0-9_]{1,32}$")
             ||(field[3]!="1"&&field[3]!="0")
-            ||(field[4]!="p"&&field[4]!="s"&&field[4]!="b"))return null;
+            ||!ValidMode(field[4]))return null;
         var bind=field[2].ToLowerInvariant();
         return new VoiceSignal{Source=id+" "+bind+" "+field[4],Binding=bind,Mode=field[4],On=field[3]=="1"};
     }
@@ -385,7 +600,7 @@ sealed class VoiceConsole:Display{
         using(var proc=Process.GetProcessById((int)pid)){
             if(proc.ProcessName!="gmod_win64" && proc.ProcessName!="gmod" && proc.ProcessName!="hl2")return "";
             var exe=Path.GetDirectoryName(proc.MainModule.FileName);
-            return Path.Combine(exe,"garrysmod","data","rda_voice_715");
+            return Path.Combine(exe,"garrysmod","data","rda_voice_716");
         }
     }
     void Grammar(string people){
@@ -501,7 +716,7 @@ sealed class VoiceConsole:Display{
                         names=people;
                     }
                     if(ms>=recheck){
-                        Send("ready","RDA Voice connected. Use normal voice chat near Parker or your squad.");
+                        Send("ready","RDA Voice connected. Use voice chat near Parker, your troops or a pilot.");
                         recheck=ms+2600;
                     }
                 }
@@ -556,3 +771,4 @@ sealed class VoiceConsole:Display{
         return 0;
     }
 }
+

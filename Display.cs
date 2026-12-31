@@ -1,10 +1,11 @@
-// RDA Voice 0.7.15. All UI art is rendered locally with GDI+.
+// RDA Voice 0.7.16. All UI art is rendered locally with GDI+.
 // RDA wordmark and four-circle geometry adapted from the Tactical addon.
 // Cody escouade delta / Maxinvestigator (2017), Commons PD-textlogo
 // https://commons.wikimedia.org/wiki/File:Resources_Development_Administration_(RDA).svg
 // Fan project, unaffiliated with the rights holders.
 using System;
 using System.IO;
+using System.Linq;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Drawing.Drawing2D;
@@ -156,7 +157,30 @@ class Display:Form {
     string mode="",voiceKey="",detail="",last="";
     int level;
     string channel;
-    readonly Button minimize,close;
+    readonly Button minimize,close,monitorTab,guideTab;
+    readonly CommandShelf shelf;
+    bool showGuide;
+    void Choose(bool guide,bool find=false){
+        showGuide=guide;
+        shelf.Visible=guide;
+        monitorTab.ForeColor=guide?Dim:TextWhite;
+        guideTab.ForeColor=guide?TextWhite:Dim;
+        monitorTab.BackColor=guide?Brand.Base:Color.FromArgb(24,40,34);
+        guideTab.BackColor=guide?Color.FromArgb(24,40,34):Brand.Base;
+        if(guide&&find)shelf.FocusSearch();
+        else if(guide)shelf.Focus();
+        else monitorTab.Focus();
+        Invalidate();
+    }
+    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+        if(keyData==(Keys.Control|Keys.F)){Choose(true,true);return true;}
+        if(keyData==(Keys.Control|Keys.Tab)){Choose(!showGuide);return true;}
+        if(showGuide){
+            if(keyData==Keys.Escape){if(!shelf.ClearQuery())Choose(false);return true;}
+            if(shelf.KeysPressed(keyData))return true;
+        }
+        return base.ProcessCmdKey(ref msg,keyData);
+    }
     Button Tool(string name,string symbol,EventHandler act,bool danger){
         var b=new Button{FlatStyle=FlatStyle.Flat,Text=symbol,Font=new Font("Segoe UI",15,FontStyle.Regular,GraphicsUnit.Pixel),
             ForeColor=TextWhite,BackColor=Brand.Base,AccessibleName=name,TabStop=true};
@@ -176,6 +200,15 @@ class Display:Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         minimize=Tool("Minimize","—",delegate{WindowState=FormWindowState.Minimized;},false);
         close=Tool("Close","✕",delegate{Close();},true);
+        monitorTab=Tool("Monitor","Monitor",delegate{Choose(false);},false);
+        guideTab=Tool("Commands","Commands",delegate{Choose(true);},false);
+        monitorTab.SetBounds(Px(256),Px(16),Px(103),Px(38));guideTab.SetBounds(Px(362),Px(16),Px(126),Px(38));
+        foreach(Button b in new[]{monitorTab,guideTab}){
+            b.Font=new Font("Segoe UI",15*factor,FontStyle.Bold,GraphicsUnit.Pixel);
+            b.Cursor=Cursors.Hand;b.AccessibleRole=AccessibleRole.PageTab;
+        }
+        shelf=new CommandShelf(factor);shelf.Visible=false;Controls.Add(shelf);
+        monitorTab.BackColor=Color.FromArgb(24,40,34);guideTab.ForeColor=Dim;
         close.SetBounds(Px(W-56),Px(17),Px(36),Px(32));
         minimize.SetBounds(Px(W-94),Px(17),Px(36),Px(32));
     }
@@ -184,7 +217,7 @@ class Display:Form {
         if(m.Msg!=0x84||m.Result.ToInt32()!=1)return;
         long pos=m.LParam.ToInt64();
         var point=PointToClient(new Point(unchecked((short)pos),unchecked((short)(pos>>16))));
-        if(point.Y>=0 && point.Y<Px(66) && point.X<Px(W-98))m.Result=(IntPtr)2;
+        if(point.Y>=0 && point.Y<Px(66) && point.X<Px(252))m.Result=(IntPtr)2;
     }
     protected void State(Link next,string scope="",string bind="",string note=""){
         if(next==link&&mode==scope&&voiceKey==bind&&detail==note)return;
@@ -195,7 +228,7 @@ class Display:Form {
         Invalidate();
     }
     protected void Level(int value){
-        if(link!=Link.Live || Math.Abs(level-value)<2)return;
+        if(link!=Link.Live||showGuide||Math.Abs(level-value)<2)return;
         level=value;Invalidate(new Rectangle(Px(24),Px(85),Px(600),Px(180)));
     }
     protected void Accepted(string op,string phrase){
@@ -218,7 +251,7 @@ class Display:Form {
         switch(link){
             case Link.Waiting:return "Join a game with RDA NextBots. Keep the game window active.";
             case Link.Disabled:return "In Q → RDA SEC-OPS → RP radio & voice, enable “Use RDA Voice on this PC”.";
-            case Link.Distant:return "Move closer to Parker or a squad you command.";
+            case Link.Distant:return "Move closer to Parker, your troops or a pilot.";
             case Link.Ready:return "Hold your GMod voice key, speak clearly, then release.";
             case Link.Live:return "Normal voice chat is active. Others may hear you.";
             case Link.Processing:return "Matching your words to nearby listeners.";
@@ -226,7 +259,12 @@ class Display:Form {
         }
     }
     string Scope(){
-        return mode=="b"?"PARKER + SQUAD":mode=="p"?"PARKER SELFRIDGE":mode=="s"?"YOUR SQUAD":"LOCAL VOICE";
+        switch(mode){
+            case "b":return "PARKER + SQUAD"; case "psa":return "PARKER + SQUAD + PILOT";
+            case "p":return "PARKER SELFRIDGE"; case "s":return "YOUR SQUAD";
+            case "a":return "PILOT";case "pa":return "PARKER + PILOT";case "sa":return "SQUAD + PILOT";
+            default:return "LOCAL VOICE";
+        }
     }
     static void DrawText(Graphics g,string value,float x,float y,float width,float height,float px,Color ink,bool bold=false,bool mono=false,bool wrap=false){
         using(var brush=new SolidBrush(ink))
@@ -279,8 +317,20 @@ class Display:Form {
         g.Restore(saved);
     }
     void Instructions(Graphics g,int x,bool team){
-        bool near=mode=="b"||mode==(team?"s":"p");
+        bool pilot=mode.Contains("a")&&(team?mode=="pa":mode!="pa");
+        bool near=pilot||mode=="b"||mode.Contains(team?"s":"p");
         var c=near?Lime:Gold;
+        if(pilot){
+            using(var line=new Pen(c,1.8f){LineJoin=LineJoin.Round}){
+                g.DrawLines(line,new Point[]{new Point(x,330),new Point(x+4,334),new Point(x+18,334),new Point(x+22,330)});
+                g.DrawEllipse(line,x+7,321,8,7);
+                g.DrawLine(line,x+3,324,x+7,324);g.DrawLine(line,x+15,324,x+19,324);
+            }
+            DrawText(g,"Your pilot",x+33,318,247,26,17,TextWhite,true);
+            DrawText(g,"“Pilot, take off.”",x,353,284,24,15,Pale);
+            DrawText(g,"“Pilot, land there.”",x,378,284,24,15,Pale);
+            return;
+        }
         Emblem(g,x,319,team,c);
         DrawText(g,team?"Your squad":"Parker Selfridge",x+33,318,247,26,17,TextWhite,true);
         DrawText(g,team?"“Single column on me.”":"“Parker, where are the trucks?”",x,353,284,24,15,Pale);
@@ -295,9 +345,10 @@ class Display:Form {
         Brand.Draw(g,24,12,100);
         Fill(g,140,17,1,32,Line);
         DrawText(g,"VOICE",157,18,137,35,23,TextWhite,true);
-        DrawText(g,"SEC-OPS   /   0.7.15",382,26,173,22,12,Dim,false,true);
+        Fill(g,523,17,1,32,Line);
         Rule(g,24,66,W-48,Line);
-        Rule(g,24,66,100,Gold);
+        Fill(g,showGuide?362:256,54,showGuide?126:103,2,Gold);
+        if(!showGuide){
         using(var grid=new LinearGradientBrush(new Rectangle(24,86,600,178),Color.FromArgb(23,39,34),Color.FromArgb(15,30,27),0f)){
             g.FillRectangle(grid,new Rectangle(24,86,600,178));
         }
@@ -326,14 +377,283 @@ class Display:Form {
             DrawText(g,"SETUP",27,432,83,20,12,Gold,true,true);
             DrawText(g,"Q → RDA SEC-OPS → RP radio & voice → Use RDA Voice on this PC",98,429,534,25,14,TextWhite);
         }else{
-            DrawText(g,channel=="parker"?"PARKER":"SQUAD",27,432,83,20,12,Gold,true,true);
+            DrawText(g,channel=="parker"?"PARKER":channel=="pilot"?"PILOT":"SQUAD",27,432,83,20,12,Gold,true,true);
             DrawText(g,last,98,429,510,25,14,TextWhite);
+        }
         }
         string active=link==Link.Live?"MIC ACTIVE":"MIC CLOSED";
         DrawText(g,active,27,464,124,20,12,link==Link.Live?Lime:Dim,true,true);
-        DrawText(g,"Windows English   /   Local recognition   /   No audio saved",167,464,464,20,12,Dim,false,true);
+        DrawText(g,"English    /    Local recognition    /    No audio saved",153,464,413,20,12,Dim,false,true);
+        DrawText(g,"0.7.16",577,464,55,20,12,Dim,false,true);
         using(var frame=new Pen(Line,1))g.DrawRectangle(frame,0,0,W-1,H-1);
         Fill(g,0,0,4,66,Gold);
+    }
+
+    // Commands share their vocabulary with the game. Search and expansion
+    // are purely local and never send any instruction to the server.
+    sealed class CommandShelf:Panel {
+        readonly float factor;
+        const int W=600,H=369,ListTop=106,ListBottom=363;
+        const int Window=ListBottom-ListTop;
+        static readonly string[] Filters={"All","Squad","Individuals","Pilots","Parker"};
+        static readonly int[] L={0,76,197,362,475,608};
+        readonly TextBox query;
+        readonly List<Entry> items=new List<Entry>();
+        readonly Color PanelDark=Color.FromArgb(22,37,33);
+        int selected,scroll,content,hover=-1,grab=-1,keyboard=-1,scrollStart;
+        int Px(int units){return (int)Math.Round(factor*units);}
+        class Entry{
+            public Guide.Row Row;
+            public int Top,Height,Normal;
+            public string Sample,Alternatives,Detail;
+        }
+        Guide.Row open;
+        public CommandShelf(float scale){
+            factor=scale;DoubleBuffered=true;
+            SetStyle(ControlStyles.Selectable,true);
+            AccessibleName="Voice command reference";
+            BackColor=Brand.Base;TabStop=true;
+            SetBounds(Px(24),Px(79),Px(W),Px(H));
+            query=new TextBox{Font=new Font("Segoe UI",15*factor,FontStyle.Regular,GraphicsUnit.Pixel),
+                AccessibleName="Search voice commands",BorderStyle=BorderStyle.None,ForeColor=TextWhite,BackColor=PanelDark,MaxLength=90};
+            query.SetBounds(Px(111),Px(8),Px(403),Px(24));
+            query.TextChanged+=delegate{UpdateHint();Rebuild(true);};
+            query.GotFocus+=delegate{UpdateHint();};
+            query.LostFocus+=delegate{UpdateHint();};
+            Controls.Add(query);
+            Rebuild(true);
+        }
+        public void FocusSearch(){query.Focus();query.SelectAll();}
+        public bool ClearQuery(){
+            if(query.TextLength==0)return false;
+            query.Clear();return true;
+        }
+        void UpdateHint(){Invalidate();}
+        static int HeightOf(Graphics g,string value,int width,int px,bool bold=false){
+            using(var font=new Font("Segoe UI",px,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
+                return (int)Math.Ceiling(g.MeasureString(value,font,width,StringFormat.GenericTypographic).Height);
+        }
+        static bool Matches(Guide.Row row,int filter){
+            if(filter==1)return row.Mode=="s"||row.Mode=="u"||row.Mode=="i"&&row.Canonical!="you two on me";
+            if(filter==2)return row.Mode=="u"||row.Mode=="i"&&row.Canonical!="full squad on me";
+            return filter==0||filter==3&&row.Mode=="a"||filter==4&&row.Mode=="p";
+        }
+        public void Filter(int value){selected=value;Rebuild(true);}
+        void Rebuild(bool reset){
+            if(reset){open=null;scroll=0;keyboard=-1;hover=-1;}
+            string needle=Guide.Index(query.Text);
+            string[] words=needle.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            content=0;items.Clear();
+            using(var bitmap=new Bitmap(4,4))
+            using(var g=Graphics.FromImage(bitmap)){
+                g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+                foreach(var row in Guide.All){
+                    if(!Matches(row,selected)||!words.All(w=>row.Search.Contains(w)))continue;
+                    string sample=row.Sample;
+                    bool individual=selected==2&&row.Mode=="u";
+                    if(individual&&!sample.StartsWith("You"))
+                        sample=row.Canonical=="on me"?"You, follow me":"You two, "+row.Canonical;
+                    if(needle.Length>0&&!Guide.Index(sample).Contains(needle)){
+                        string match=row.Say.FirstOrDefault(x=>Guide.Index(x)==needle)
+                            ??row.Say.FirstOrDefault(x=>Guide.Index(x).Contains(needle));
+                        if(match!=null)sample=(individual?"You two, ":"")+match;
+                    }
+                    if((row.Mode=="u"||row.Mode=="s")&&!sample.Contains(" "))sample="Squad, "+sample;
+                    var item=new Entry{Row=row,Top=content,Sample="“"+sample+"”"};
+                    item.Normal=Math.Max(54,Math.Max(27+HeightOf(g,row.Title,200,15,true),16+HeightOf(g,item.Sample,320,15)));
+                    item.Height=item.Normal;
+                    if(row==open){
+                        item.Detail=row.Tip;
+                        if(row.Mode=="u")item.Detail+=" For a smaller group, start with “you”, “you two”, “you three” or “you four”.";
+                        var options=row.Say.Where(p=>!Guide.Index(p).Equals(Guide.Index(sample))&&p.Length>0)
+                            .Select(p=>(row.Mode=="s"||row.Mode=="u")&&!p.Contains(" ")?"squad "+p:p).Distinct().ToList();
+                        if(options.Count>0)item.Alternatives=String.Join("   /   ",options);
+                        item.Height+=HeightOf(g,item.Detail,533,14)+16;
+                        if(item.Alternatives!=null)item.Height+=HeightOf(g,item.Alternatives,533,14)+28;
+                    }
+                    items.Add(item);content+=item.Height;
+                }
+            }
+            scroll=Math.Max(0,Math.Min(scroll,Maximum));
+            AccessibleDescription=items.Count+" commands displayed. Use arrow keys, Page Up or Page Down to browse. Enter expands an entry.";
+            Invalidate();
+        }
+        int Maximum{get{return Math.Max(0,content-Window);}}
+        int Thumb{get{return Maximum==0?Window:Math.Max(24,Window*Window/content);}}
+        int ThumbY{get{return Maximum==0?ListTop:ListTop+(Window-Thumb)*scroll/Maximum;}}
+        void MoveList(int target){
+            int next=Math.Max(0,Math.Min(Maximum,target));
+            if(next==scroll)return;
+            scroll=next;hover=-1;Invalidate();
+        }
+        public void Toggle(int i){
+            if(i<0||i>=items.Count)return;
+            bool expanding=open!=items[i].Row;
+            open=expanding?items[i].Row:null;keyboard=i;
+            Rebuild(false);
+            if(expanding){
+                var item=items[i];
+                if(item.Top<scroll||item.Top+item.Height>scroll+Window)MoveList(item.Top);
+            }
+            Invalidate();
+        }
+        int Hit(int x,int y){
+            if(y<ListTop||y>=ListBottom||x>=582)return -1;
+            int local=y-ListTop+scroll;
+            return items.FindIndex(r=>r.Top<=local&&r.Top+r.Height>local);
+        }
+        int Segment(int x,int y){
+            if(y<46||y>75)return -1;
+            for(int i=0;i<5;i++)if(x>=L[i]&&x<L[i+1]-7)return i;
+            return -1;
+        }
+        protected override void OnMouseDown(MouseEventArgs e){
+            base.OnMouseDown(e);
+            if(e.Button!=MouseButtons.Left)return;
+            int x=(int)(e.X/factor),y=(int)(e.Y/factor);
+            if(y<=37){if(x>548)query.Clear();FocusSearch();return;}
+            Focus();
+            int segment=Segment(x,y);
+            if(segment>=0){Filter(segment);return;}
+            if(x>=582&&y>=ListTop&&y<ListBottom&&Maximum>0){
+                if(y>=ThumbY&&y<ThumbY+Thumb){grab=y;scrollStart=scroll;Capture=true;}
+                else MoveList(scroll+(y<ThumbY?-1:1)*Window);
+                return;
+            }
+            Toggle(Hit(x,y));
+        }
+        protected override void OnMouseUp(MouseEventArgs e){
+            base.OnMouseUp(e);grab=-1;Capture=false;
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e){
+            base.OnMouseCaptureChanged(e);if(!Capture)grab=-1;
+        }
+        protected override void OnMouseMove(MouseEventArgs e){
+            base.OnMouseMove(e);
+            int x=(int)(e.X/factor),y=(int)(e.Y/factor);
+            if(grab!=-1&&Maximum>0){MoveList(scrollStart+(y-grab)*Maximum/Math.Max(1,Window-Thumb));return;}
+            int next=Hit(x,y);
+            Cursor=next>=0||Segment(x,y)!=-1||x>=582&&y>=ListTop||y<=37&&x>=548?Cursors.Hand:y<=37?Cursors.IBeam:Cursors.Default;
+            if(hover!=next){hover=next;Invalidate();}
+        }
+        protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=-1;Invalidate();}
+        protected override void OnMouseWheel(MouseEventArgs e){MoveList(scroll-(int)Math.Round(e.Delta*.82));}
+        public bool KeysPressed(Keys k){
+            if(k==Keys.PageDown||k==Keys.PageUp||k==Keys.Home||k==Keys.End){
+                if(query.Focused&&(k==Keys.Home||k==Keys.End))return false;
+                MoveList(k==Keys.Home?0:k==Keys.End?Maximum:scroll+(k==Keys.PageDown?216:-216));
+                keyboard=-1;return true;
+            }
+            if(k==Keys.Left||k==Keys.Right){
+                if(query.Focused)return false;
+                Filter((selected+(k==Keys.Right?1:4))%5);return true;
+            }
+            if(items.Count==0)return false;
+            if(k==Keys.Down||k==Keys.Up){
+                if(query.Focused)Focus();
+                if(keyboard<0)keyboard=Math.Max(0,items.FindIndex(r=>r.Top>=scroll));
+                else keyboard=Math.Max(0,Math.Min(items.Count-1,keyboard+(k==Keys.Down?1:-1)));
+                var row=items[keyboard];
+                if(row.Top<scroll)MoveList(row.Top);
+                else if(row.Top+row.Height>scroll+Window)MoveList(row.Top+Math.Min(row.Height,Window)-Window);
+                Invalidate();return true;
+            }
+            if(k==Keys.Enter){
+                if(query.Focused)Focus();
+                if(keyboard<0)keyboard=Math.Max(0,items.FindIndex(r=>r.Top>=scroll));
+                Toggle(keyboard);return true;
+            }
+            return false;
+        }
+        protected override void OnPaint(PaintEventArgs e){
+            base.OnPaint(e);
+            var g=e.Graphics;g.ScaleTransform(factor,factor);g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            Fill(g,0,0,W,37,PanelDark);Rule(g,0,36,W,query.Focused?Gold:Line);
+            using(var pen=new Pen(Dim,1.8f)){g.DrawEllipse(pen,13,10,12,12);g.DrawLine(pen,23,20,29,26);}
+            DrawText(g,"SEARCH",39,11,63,18,13,Dim,true,true);
+            Fill(g,98,8,1,20,Line);
+            if(query.TextLength>0)DrawText(g,"✕",572,7,28,21,15,TextWhite);
+            else DrawText(g,"CTRL + F",525,10,73,21,13,Dim,true,true);
+            using(var font=new Font("Segoe UI",14,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var center=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center}){
+                for(int i=0;i<5;++i){
+                    int w=L[i+1]-L[i]-8;
+                    Fill(g,L[i],46,w,29,i==selected?Color.FromArgb(62,76,44):PanelDark);
+                    if(i==selected){Fill(g,L[i],46,3,29,Gold);Rule(g,L[i],74,w,Gold);}
+                    using(var brush=new SolidBrush(i==selected?TextWhite:Pale))g.DrawString(Filters[i],font,brush,new RectangleF(L[i],45,w,29),center);
+                }
+            }
+            DrawText(g,items.Count+" COMMAND"+(items.Count==1?"":"S"),1,83,166,19,12,Gold,true,true);
+            DrawText(g,"Choose a command to see examples and variations",208,82,387,22,13,Dim);
+            Rule(g,0,ListTop-1,W,Line);
+            var saved=g.Save();g.SetClip(new Rectangle(0,ListTop,584,Window));
+            for(int i=0;i<items.Count;i++){
+                var item=items[i];int y=ListTop+item.Top-scroll;
+                if(y+item.Height<=ListTop||y>=ListBottom)continue;
+                bool expanded=item.Row==open,over=i==hover||Focused&&keyboard==i;
+                if(expanded||over)Fill(g,0,y,582,item.Height,expanded?Color.FromArgb(27,44,38):PanelDark);
+                if(expanded)Fill(g,0,y,3,item.Height,Gold);
+                DrawText(g,item.Row.Group.ToUpperInvariant(),12,y+7,200,18,11,expanded?Gold:Lime,true,true);
+                DrawText(g,item.Row.Title,12,y+22,200,item.Normal-22,15,TextWhite,true,false,true);
+                var sampleHeight=HeightOf(g,item.Sample,322,15);
+                DrawText(g,item.Sample,218,y+Math.Max(5,(item.Normal-sampleHeight)/2-1),324,item.Normal-3,15,Pale,false,false,true);
+                Rule(g,556,y+item.Normal/2,12,Gold);
+                if(!expanded)Fill(g,561,y+item.Normal/2-5,1,11,Gold);
+                if(expanded){
+                    int h=HeightOf(g,item.Detail,533,14)+4;
+                    DrawText(g,item.Detail,13,y+item.Normal,536,h,14,Pale,false,false,true);
+                    if(item.Alternatives!=null){
+                        int top=y+item.Normal+h+4;
+                        DrawText(g,"ALSO SAY",13,top,526,17,11,Gold,true,true);
+                        DrawText(g,item.Alternatives,13,top+17,536,item.Height-(top-y)-17,14,TextWhite,false,false,true);
+                    }
+                }
+                Rule(g,0,y+item.Height-1,582,Line);
+            }
+            if(items.Count==0){
+                DrawText(g,"No matching commands",13,ListTop+66,450,35,22,TextWhite,true);
+                DrawText(g,"Try a shorter phrase or choose All to search every listener.",13,ListTop+105,553,51,15,Dim,false,false,true);
+            }
+            g.Restore(saved);
+            if(Maximum>0){Fill(g,594,ListTop,3,Window,Line);Fill(g,593,ThumbY,5,Thumb,Gold);}
+        }
+        public int Count{get{return items.Count;}}
+        public void Search(string text){query.Text=text;}
+        public void Verify(){
+            if(items.Count!=Guide.All.Length||items.Count==0||Maximum==0)throw new InvalidOperationException("Command list not populated.");
+            foreach(var row in Guide.All){
+                Search(row.Title);
+                if(!items.Any(item=>item.Row==row))throw new InvalidOperationException("Missing from search: "+row.Title);
+            }
+            Search("no matched phrases xxxyyyzzz");
+            if(Count!=0)throw new InvalidOperationException("Command search failed.");
+            Search("");
+            for(int i=1;i<5;i++){
+                Filter(i);
+                if(Count==0||items.Any(e=>!Matches(e.Row,i)))throw new InvalidOperationException("Empty or invalid filter: "+Filters[i]);
+            }
+            Filter(0);KeysPressed(Keys.PageDown);
+            if(scroll==0)throw new InvalidOperationException("Page navigation failed.");
+            KeysPressed(Keys.Home);Toggle(0);
+            if(open==null||items[0].Height<=items[0].Normal)throw new InvalidOperationException("Command could not expand.");
+            Toggle(0);Filter(0);
+            for(int i=0;i<items.Count;i++){
+                Toggle(i);
+                if(open!=items[i].Row||items[i].Height<=items[i].Normal||
+                    items[i].Top<scroll||items[i].Top>=scroll+Window)
+                    throw new InvalidOperationException("Command expansion failed: "+items[i].Row.Title);
+                Toggle(i);
+            }
+            Filter(0);
+        }
+    }
+
+    void Snapshot(string directory,string name){
+        using(var bitmap=new Bitmap(Width,Height)){
+            DrawToBitmap(bitmap,new Rectangle(0,0,Width,Height));
+            bitmap.Save(Path.Combine(directory,name+".png"),ImageFormat.Png);
+        }
     }
     public static void Preview(string directory){
         Directory.CreateDirectory(directory);
@@ -345,11 +665,23 @@ class Display:Form {
                 bool near=state==Link.Ready||state==Link.Live||state==Link.Processing;
                 form.State(state,near?"b":"",near?"mouse5":"",state==Link.Error?"Install an English desktop speech recognizer in Windows.":"");
                 if(state==Link.Live)form.Level(62);
-                using(var bitmap=new Bitmap(form.Width,form.Height)){
-                    form.DrawToBitmap(bitmap,new Rectangle(0,0,form.Width,form.Height));
-                    bitmap.Save(Path.Combine(directory,state.ToString()+".png"), ImageFormat.Png);
-                }
+                form.Snapshot(directory,state.ToString());
             }
+            form.State(Link.Ready,"psa","x");form.Snapshot(directory,"Crew");
+            form.State(Link.Waiting);
+            form.Choose(true);
+            foreach(Control item in form.shelf.Controls){var handle=item.Handle;}
+            form.shelf.Verify();
+            form.Snapshot(directory,"Commands");
+            form.shelf.Toggle(2);form.Snapshot(directory,"Expanded");
+            form.shelf.Filter(3);form.Snapshot(directory,"Pilots");
+            form.shelf.Toggle(2);form.Snapshot(directory,"Landing");
+            form.shelf.Filter(2);form.Snapshot(directory,"Individuals");
+            form.shelf.Filter(4);form.Snapshot(directory,"Parker");
+            form.shelf.Filter(0);form.shelf.Search("land");form.Snapshot(directory,"Search");
+            form.shelf.Search("unrecognized example");form.Snapshot(directory,"NoResults");
+            form.Choose(false);
         }
     }
 }
+

@@ -1,14 +1,16 @@
-# RDA Voice 0.7.15 for Garry’s Mod
+# RDA Voice 0.7.16 for Garry’s Mod
 
-Use the regular game voice key near your own squad or the administrator. The matching RDA NextBots and Tactical addons are distributed separately. You need access to those addons to use voice gameplay.
+Use the regular game voice key near your squad, your AI pilot or the administrator. Open the searchable Commands tab in RDA Voice for examples. The matching RDA NextBots and Tactical addons are distributed separately. You need access to those addons to use voice gameplay.
 
 | Who | Download | Setup |
 | --- | --- | --- |
 | Players on a server with speech enabled | No app required | Enable voice recognition on this server in the RP radio & voice panel |
-| Server owners | [Server addon ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.15/RDA_Server_Voice_v0.7.15.zip) | [Server setup and dependencies](Server_setup.md) |
-| Players using local recognition | [Windows app ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.15/RDA_Voice_Windows_v0.7.15.zip) | Extract and run **RDA Voice.exe** |
+| Server owners | [Server addon ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.16/RDA_Server_Voice_v0.7.16.zip) | [Server setup and dependencies](Server_setup.md) |
+| Players using local recognition | [Windows app ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.16/RDA_Voice_Windows_v0.7.16.zip) | Extract and run **RDA Voice.exe** |
 
 ![RDA Voice Windows interface preview with a nearby listener](RDA-Voice.png)
+
+![Commands tab showing pilot landing orders and other ways to ask](Commands.png)
 
 [All releases](https://github.com/FoxyMcFoxon/rda-voice/releases) · [SHA-256 checksums](SHA256SUMS.txt)
 
@@ -16,18 +18,27 @@ The server ZIP includes the RDA bridge and configured Auris base Lua. Download t
 
 ## Player guide
 
-Use your usual Garry’s Mod voice key to give your nearby squad an order or ask Parker a question. Your normal game voice channel stays active, so other players can still hear you according to the server's rules. Use the quick wheel or type if you prefer.
+Use your usual Garry’s Mod voice key to give your squad an order, address one or more nearby soldiers, direct an AI pilot or ask Parker a question. Your normal game voice channel stays active, so other players can still hear you according to the server's rules. Use the quick wheel or type if you prefer.
 
 ## Pick one way to play
 
 **Server voice enabled** — Follow the server’s opt-in instructions. Leave this desktop app closed if your server recognizes speech for you.
 
-**Local voice on Windows** — Run this optional app on the PC where you play. It works with the 0.7.15 RDA addons and the Windows English desktop speech recognizer. Use the matching version of NextBots for Parker and both addons for squad orders.
+**Local voice on Windows** — Run this optional app on the PC where you play. It works with the 0.7.16 RDA addons and the Windows English desktop speech recognizer. Use matching NextBots for Parker and AI pilots. Add Tactical Map for squad and small-group orders.
 
-1. Extract **RDA_Voice_Windows_v0.7.15.zip** to a folder outside the game. Run **RDA Voice.exe** and leave it open or minimized. No administrator privileges or system startup task are needed.
+1. Extract **RDA_Voice_Windows_v0.7.16.zip** to a folder outside the game. Run **RDA Voice.exe** and leave it open or minimized. No administrator privileges or system startup task are needed.
 2. Open **Q → RDA SEC-OPS → RDA Tactical → RP radio & voice**. Enable **Use RDA Voice on this PC**. With only NextBots, look under RDA NextBots instead.
 3. Return to the game and move into speaking range with a clear line of sight. For orders, lead or select a squad you can command.
 4. Hold your regular **GMod voice-chat key**, wait a beat for the voice indicator, say one phrase, then release. Keep it under ten seconds. There is no separate order key.
+
+## Find a voice command
+
+Open **Commands** in RDA Voice. Search for a word like **land**, **formation** or **protect**, then choose **Squad**, **Individuals**, **Pilots** or **Parker** to narrow the results. **All** shows the complete list. You can browse it even when the game is closed.
+
+- Click a row to see when to use the command, how to aim and other accepted phrases. Clicking never sends an order.
+- Scroll with the mouse wheel or Page Up and Page Down. Use the up and down arrows to select a row and Enter to expand or collapse it.
+- Press **Ctrl+F** to search. **Esc** clears a search, then returns to **Monitor**. **Ctrl+Tab** switches tabs. These shortcuts only work inside this window.
+- Switch back to the game before speaking.
 
 ## What to say
 
@@ -38,9 +49,18 @@ Use your usual Garry’s Mod voice key to give your nearby squad an order or ask
 | Your squad, looking at a place | “Check that out”, “secure the area”, “enter the building”, “defend this position” |
 | Your squad, looking at someone | “Protect that person”, “attack that enemy”, “arrest him”, “release detainee” |
 | Your squad, using a name | “Protect Captain Mason” if the exact name is nearby, visible and unambiguous |
+| One or more soldiers | “You, pick that up”, “you two, go over there”, “you three, hold here” |
+| Your AI pilot | “Pilot, take off”, “pilot, can you open the doors?”, “pilot, land there”, “pilot, return to base” |
+| An equipped specialist | “Gas those hostiles”, “burn those enemies” |
 | Parker | “Parker”, “Selfridge”, “Parker, where are the trucks?”, “Mr. Selfridge, are we making money?” |
 
-Start one-word orders with **Squad** or **Team**. A bare “stop” or “hold” is ignored. Use direct phrases to help the recognizer distinguish orders from conversation. Keep unaddressed conversations separate from orders. Speech recognition can make mistakes.
+Start one-word orders with **Squad** or **Team**. A bare “stop” or “hold” is ignored. To address just part of your squad, look at the first soldier as you press the voice key. Say **you**, **you two**, **you three** or **you four**, then aim at the destination or target as needed. Only commands in **Individuals** can go to a smaller group. Start every pilot order with **Pilot**. For “Pilot, land there”, aim at the landing site. “Pilot, land here” asks to land below the aircraft.
+
+Address one authorized, AI-crewed aircraft from a clear position within 400 game units or from one of its passenger seats. The pilot refuses unavailable actions. This does not give you control of aircraft flown by another player.
+
+For gas and flame orders, aim at a hostile NPC. Include an assault soldier, support gunner or breacher with a clear line of sight. The Avatar weapon pack must be mounted. Gas briefly slows hostile NextBots and makes standard NPCs cower. The flame command uses the RDA flame rifle for a short burst. The two orders have separate range requirements and share a cooldown per specialist.
+
+Use direct phrases to help the recognizer distinguish orders from conversation. Keep unaddressed conversations separate from orders. Speech recognition can make mistakes.
 
 Begin questions with **Parker** or **Selfridge**. A recognized question stays in the conversation even if it mentions a squad order. Parker replies using available recordings and game state. Normal typed chat near him still works. For remote ATC and base requests, use the existing radio controls or your server’s chat commands.
 
@@ -61,10 +81,10 @@ Only a confirmed local game voice transition within range opens the Windows inpu
 
 Speech recognition runs locally. The app has no network connection, saves no audio files and never types into chat. It passes only recognized orders or addressed questions to the game. Unmatched speech is discarded. Normal Garry’s Mod voice transmission is independent of this app.
 
-The addon and app exchange a short-lived session identifier and timestamps, limited readable names and callsigns, your current voice bind, voice activity and eligible listener type, status and the latest accepted phrase under **garrysmod/data/rda_voice_715**. The session normally clears on disconnect or when you disable local voice. Close the app to stop using it. It does not start with Windows.
+The addon and app exchange a short-lived session identifier and timestamps, limited readable names and callsigns, your current voice bind, voice activity and eligible listener type, status and the latest accepted phrase under **garrysmod/data/rda_voice_716**. The session normally clears on disconnect or when you disable local voice. Close the app to stop using it. It does not start with Windows.
 
 ## Source and credits
 
-The source includes **RdaVoice.cs**, **Display.cs** and **build.ps1**. Run the build script from its folder in PowerShell on Windows with .NET Framework 4.8, the desktop speech engine and an English speech recognizer. It builds the app with its own icon, writes UI previews to **bin/previews**, and runs synthetic English tests without a microphone. Recognition quality depends on your installed English voice and recognizer.
+The source includes **RdaVoice.cs**, **Display.cs**, **Commands.tsv** and **build.ps1**. Run the build script from its folder in PowerShell on Windows with .NET Framework 4.8, the desktop speech engine and an English speech recognizer. It embeds the command list and icon in the executable, writes UI previews to **bin/previews**, and runs synthetic English tests without a microphone. Recognition quality depends on your installed English voice and recognizer.
 
 The header uses the RDA Tactical interface’s [RDA vector](https://commons.wikimedia.org/wiki/File:Resources_Development_Administration_(RDA).svg) by Cody escouade delta / Maxinvestigator (2017), adapted to the addon colors. This is an unofficial fan project.
