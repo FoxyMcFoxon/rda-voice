@@ -1,60 +1,70 @@
-# RDA Voice for Windows • v0.7.14
+# RDA Voice 0.7.15 for Garry’s Mod
 
-**[Download RDA Voice for Windows v0.7.14](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.14/RDA_Voice_Windows_v0.7.14.zip)**  ·  [All releases](https://github.com/FoxyMcFoxon/rda-voice/releases)  ·  [SHA-256 checksums](SHA256SUMS.txt)
+Use the regular game voice key near your own squad or the administrator. The matching RDA NextBots and Tactical addons are distributed separately. You need access to those addons to use voice gameplay.
 
-Download **RDA_Voice_Windows_v0.7.14.zip** under Assets for the ready-to-run app. GitHub’s automatic source archives contain the code only. You need access to the matching Garry’s Mod addons to use the app.
+| Who | Download | Setup |
+| --- | --- | --- |
+| Players on a server with speech enabled | No app required | Enable voice recognition on this server in the RP radio & voice panel |
+| Server owners | [Server addon ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.15/RDA_Server_Voice_v0.7.15.zip) | [Server setup and dependencies](Server_setup.md) |
+| Players using local recognition | [Windows app ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.15/RDA_Voice_Windows_v0.7.15.zip) | Extract and run **RDA Voice.exe** |
 
-This optional companion runs on each player's Windows PC. Use **F8** for short English orders and your **normal Garry's Mod voice chat key** to talk to Parker. The Workshop addons still support the quick wheel, typed orders and chat if nobody installs this app.
+![RDA Voice Windows interface preview with a nearby listener](RDA-Voice.png)
 
-## Getting started
+[All releases](https://github.com/FoxyMcFoxon/rda-voice/releases) · [SHA-256 checksums](SHA256SUMS.txt)
 
-1. Extract the ZIP anywhere outside Garry's Mod. Run **RDA Voice.exe** on a Windows PC with the .NET Framework desktop speech engine and an English speech recognizer. Use the same normal account as the game.
-2. On the server with the updated addons, open **Q → RDA SEC-OPS → RDA Tactical → RP radio & voice**. Tick **Enable local push-to-talk**. With only NextBots, the panel is under RDA NextBots.
-3. For squad orders, use both addons. Join a squad as its commander or select one squad under your control. Close the menu and give GMod focus.
-4. Hold **F8** for an order. Wait for **Listening**, speak, pause briefly, then release. Each press allows up to six seconds. Choose a different F6 through F11 key in the app if your usual voice-chat bind conflicts. Use one key at a time.
+The server ZIP includes the RDA bridge and configured Auris base Lua. Download the matching native module and English model separately as described in the server guide. Auris temporarily buffers game voice on the server. Use this addon only on servers with clear disclosure, player opt-in and channel rules. The two standalone Lua files here are source references. For installation use the packaged files with the correct folder structure.
 
-## Asking Parker
+## Player guide
 
-Stand close to the administrator with a clear line of sight. You can look away from his face. Hold your usual GMod voice chat key, wait for the game's voice indicator, and start with his name. Try “Parker, what are we going to do about the people working at the mine?” or “Mr. Selfridge, are we on schedule?” Release the key after speaking. The companion listens for up to ten seconds per press.
+Use your usual Garry’s Mod voice key to give your nearby squad an order or ask Parker a question. Your normal game voice channel stays active, so other players can still hear you according to the server's rules. Use the quick wheel or type if you prefer.
 
-**Other players can hear you according to the server's normal voice chat rules.** For a typed question, start ordinary public chat with his name.
+## Pick one way to play
 
-“Hey Parker”, “Parker Selfridge” and “Selfridge” also work. His name alone is a greeting. Only speech recognized as starting with his name or a supported greeting goes to his conversation. A question about opening the gate cannot trigger a gate order. His replies depend on the available topics and information in the addon.
+**Server voice enabled** — Follow the server’s opt-in instructions. Leave this desktop app closed if your server recognizes speech for you.
 
-Questions must fit within 176 UTF-8 bytes including the “Parker ” prefix. If recognition fails or the question is too long, try a shorter sentence. Ordinary chat needs no helper.
+**Local voice on Windows** — Run this optional app on the PC where you play. It works with the 0.7.15 RDA addons and the Windows English desktop speech recognizer. Use the matching version of NextBots for Parker and both addons for squad orders.
 
-## Phrases to try with F8
+1. Extract **RDA_Voice_Windows_v0.7.15.zip** to a folder outside the game. Run **RDA Voice.exe** and leave it open or minimized. No administrator privileges or system startup task are needed.
+2. Open **Q → RDA SEC-OPS → RDA Tactical → RP radio & voice**. Enable **Use RDA Voice on this PC**. With only NextBots, look under RDA NextBots instead.
+3. Return to the game and move into speaking range with a clear line of sight. For orders, lead or select a squad you can command.
+4. Hold your regular **GMod voice-chat key**, wait a beat for the voice indicator, say one phrase, then release. Keep it under ten seconds. There is no separate order key.
 
-| Situation | Say |
+## What to say
+
+| Nearby listener | Examples |
 | --- | --- |
-| Follow in formation | “single column on me”, “wedge on me”, “form line”, “automatic formation” |
-| Point at a place | “check that out”, “secure the area”, “enter the building”, “defend this position” |
-| Point at someone | “protect that person”, “attack that enemy”, “arrest him”, “arrest her”, “release detainee” |
-| Name a person | “protect Captain Mason” if that exact name is nearby, visible and unique |
-| Flight deck | “Harbour tower request landing”, “Tower request landing at base”, “Tower request take off from harbour” |
-| Base | “Command open the main gate”, “Command patrol east”, “Command status” |
-| Face the administrator | “Parker where are the trucks”, “Parker what is the quota”, “Parker why are you playing golf” |
+| Your squad | “On me”, “single column on me”, “form wedge”, “regroup on me” |
+| Your squad, short orders | “Squad, hold”, “Team, stop”, “Squad, regroup” |
+| Your squad, looking at a place | “Check that out”, “secure the area”, “enter the building”, “defend this position” |
+| Your squad, looking at someone | “Protect that person”, “attack that enemy”, “arrest him”, “release detainee” |
+| Your squad, using a name | “Protect Captain Mason” if the exact name is nearby, visible and unambiguous |
+| Parker | “Parker”, “Selfridge”, “Parker, where are the trucks?”, “Mr. Selfridge, are we making money?” |
 
-Server permissions still apply. The server must specifically allow taking a player into custody. It can decline an unsafe clearance or deny base access.
+Start one-word orders with **Squad** or **Team**. A bare “stop” or “hold” is ignored. Use direct phrases to help the recognizer distinguish orders from conversation. Keep unaddressed conversations separate from orders. Speech recognition can make mistakes.
 
-## Troubleshooting
+Begin questions with **Parker** or **Selfridge**. A recognized question stays in the conversation even if it mentions a squad order. Parker replies using available recordings and game state. Normal typed chat near him still works. For remote ATC and base requests, use the existing radio controls or your server’s chat commands.
 
-If Parker misses the beginning of a question, release your voice key, face him, and try again after the voice indicator appears. Unusual key bindings rely on the game's voice signal alone and may take a moment to activate. A voice chat session that started before you approached Parker won't be picked up mid-sentence.
+The server checks whether listeners are close enough and whether you have permission to issue an order. Seeing a recognized phrase in the app does not guarantee that the server accepted it.
 
-If the app reports that English dictation is unavailable, use ordinary chat or try one of the short Parker phrases with **F8**. An English desktop recognizer is required for voice orders.
+## Reading the display
 
-If the label stays on **Waiting for Garry's Mod**, switch back to the game, load a map and check that local push-to-talk is enabled. Check Windows desktop microphone permission, the default recording device and the English speech language if recognition fails. The Windows app needs to be running while you play. It does not start with Windows. For an unusual or ambiguous name, aim at the person instead. The direct-order box also accepts short typed commands without the app.
+- **Waiting for Garry’s Mod** means the game is closed or another window has focus. Clicking the desktop app itself takes focus away from the game.
+- **Voice link inactive** means the game is in focus but there is no recent local session. Load a map, check the addon versions and verify the Q menu option.
+- **No one in earshot** means there is no eligible nearby listener. Close the game menu or chat box, move closer and check squad leadership.
+- **Ready to talk** shows the listeners and your current game voice key where available.
+- **Listening** shows a live microphone meter. Finish speaking and release the game voice key.
+- **Voice unavailable** means the default recording device or Windows English speech engine needs attention. Check the Windows desktop microphone permission and English speech language, then reopen the app.
 
-## Privacy and source
+## Privacy and troubleshooting
 
-The companion uses the local Windows speech engine with GMod focused and local push-to-talk enabled. Near Parker, a fresh signal from the game lets it recognize your voice key. It can start listening on key-down and requires confirmation that GMod voice chat became active before passing on a question. Moving out of range, losing focus or changing sessions cancels dictation.
+Only a confirmed local game voice transition within range opens the Windows input device. The app does not poll keyboard or mouse buttons. Losing focus, changing sessions, leaving hearing range or exceeding ten seconds cancels the request. Release the key and press again after the game is ready.
 
-The companion saves no audio files, has no network connection and never types into chat. It passes recognized orders and addressed questions to the addon for server validation. Unaddressed speech is discarded by the companion. GMod still handles voice chat normally.
+Speech recognition runs locally. The app has no network connection, saves no audio files and never types into chat. It passes only recognized orders or addressed questions to the game. Unmatched speech is discarded. Normal Garry’s Mod voice transmission is independent of this app.
 
-While enabled, the addon exchanges a session token, limited readable player names and NPC callsigns, voice-chat bind and activity, status and the latest accepted phrase in garrysmod/data/rda_voice. The session files normally clear on disabling the option or leaving the game. Close the app to stop using it.
+The addon and app exchange a short-lived session identifier and timestamps, limited readable names and callsigns, your current voice bind, voice activity and eligible listener type, status and the latest accepted phrase under **garrysmod/data/rda_voice_715**. The session normally clears on disconnect or when you disable local voice. Close the app to stop using it. It does not start with Windows.
 
-The release ZIP’s source folder includes the C# code and a PowerShell build script. Its self-test uses synthesized English speech in memory to check the 20 fixed phrases and, when supported, a dictated question. It checks the Parker prefix and byte limit without opening a microphone.
+## Source and credits
 
-## Building on Windows
+The source includes **RdaVoice.cs**, **Display.cs** and **build.ps1**. Run the build script from its folder in PowerShell on Windows with .NET Framework 4.8, the desktop speech engine and an English speech recognizer. It builds the app with its own icon, writes UI previews to **bin/previews**, and runs synthetic English tests without a microphone. Recognition quality depends on your installed English voice and recognizer.
 
-Run `.\build.ps1` from PowerShell on a Windows machine with the .NET Framework 4 compiler and an English desktop speech recognizer. The build writes the executable and synthetic test results to `bin`. Run the app with your regular user account.
+The header uses the RDA Tactical interface’s [RDA vector](https://commons.wikimedia.org/wiki/File:Resources_Development_Administration_(RDA).svg) by Cody escouade delta / Maxinvestigator (2017), adapted to the addon colors. This is an unofficial fan project.
