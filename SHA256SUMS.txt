@@ -1,0 +1,2 @@
+123182aaaaf4cefb9d3f7a833176bb04e40f2fbb2a6ff32e63960bafe47eb14b  RDA_Voice_Windows_v0.7.14.zip
+7b88f4aa6126717afd46990e59c09e5b44597f676f92f16867525cc63ea15af5  RDA Voice.exe
