@@ -150,6 +150,12 @@ static class Words
         // match verifies against that full set rather than all ground troops.
         var calls=new HashSet<string>(Core("a"));
         var questions=new HashSet<string>(Core("p"));
+        foreach(var name in new[]{"parker","selfridge"}){
+            foreach(var topic in new[]{"the mine","the crew","the miners","the people working at the mine","the trucks","the shuttle"}){
+                questions.Add(name+" what are we going to do about "+topic);
+                questions.Add(name+" what about "+topic);
+            }
+        }
         foreach(var line in Core("p").Where(x=>x.StartsWith("parker ")||x.StartsWith("selfridge "))){
             var body=line.Substring(line.IndexOf(' ')+1);
             if(body=="selfridge")continue;
@@ -174,6 +180,14 @@ static class Words
         whole.Append(new Choices("full squad","whole squad","all of you","everybody"));
         whole.Append(new Choices(Core("u").Concat(Core("s")).ToArray()));
         if(!verify)engine.LoadGrammar(new Grammar(whole){Name="squadCall"});
+        else{
+            var formations=new HashSet<string>(Core("u").Concat(Core("s"))
+                .Where(s=>!Strong.IsMatch(s) && (s=="on me"||s.Contains("formation")||s.StartsWith("form ")))
+                .Select(s=>"full squad "+s));
+            var formation=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+            formation.Append(new Choices(formations.OrderBy(x=>x).ToArray()));
+            engine.LoadGrammar(new DirectGrammar(formation,formations){Name="formation",Enabled=false});
+        }
         foreach(bool shortOrder in new[]{true,false}){
             if(!verify&&!shortOrder)continue;
             var direct=new HashSet<string>(Core("u").Concat(Core("s"))
@@ -193,7 +207,7 @@ static class Words
         var parker=new GrammarBuilder{Culture=culture};
         parker.Append(new Choices("Parker","Selfridge","Parker Selfridge","Mister Selfridge","Hey Parker","Hey Selfridge","Hey Parker Selfridge","Hello Parker","Hi Parker","Hello Mister Selfridge"));
         var specific=new GrammarBuilder{Culture=culture};
-        specific.Append(new Choices("how much ore got through","are we making money","what is the quota","where are the trucks","can the crew take a break","can you hold the shuttle","what do you need me to do","how do I get through the gate","what about the navi","why are you playing golf","how many more do we need","what happens next","how are things going","who are you","what is happening at the mine","hello"));
+        specific.Append(new Choices("how much ore got through","are we making money","what is the quota","where are the trucks","can the crew take a break","can you hold the shuttle","what do you need me to do","how do I get through the gate","what about the navi","why are you playing golf","how many more do we need","what happens next","how are things going","how are you","how are you doing","who are you","what is happening at the mine","hello"));
         parker.Append(specific,0,1);
         engine.LoadGrammar(new Grammar(parker){Name="parker"});
         engine.LoadGrammar(new DictationGrammar(){Name="talk",Weight=.10f});
@@ -221,7 +235,16 @@ static class Words
         // Verify a complete order against a separate constrained grammar
         // using only this result's in-memory samples. A failed free-speech
         // match, non-order or name ambiguity never enters this pass.
-        var phrase=Order(result.Text,terms,1);
+        var text=result.Text.ToLowerInvariant();
+        // en-GB dictation sometimes splits "full" into "for all". Only let
+        // exact, non-combat formation calls reach the second acoustic check.
+        const string split="for all squad ";
+        if(result.Grammar.Name=="talk" && result.Confidence>=.90f && text.StartsWith(split,StringComparison.Ordinal)){
+            var proposed="full squad "+text.Substring(split.Length);
+            if(orders.Grammars.OfType<DirectGrammar>().Any(g=>g.Name=="formation" && g.Terms.Contains(proposed)))
+                text=proposed;
+        }
+        var phrase=Order(text,terms,1);
         if(phrase==null){
             string question=Question(result.Text);
             if(question!=null && result.Confidence<.30f && result.Audio!=null && result.Grammar.Name!="talk"){
@@ -233,7 +256,11 @@ static class Words
                         orders.SetInputToWaveStream(clip);
                         try{
                             var heard=orders.Recognize();
-                            if(heard!=null && heard.Confidence>=.68f && String.Equals(Question(heard.Text),question,StringComparison.OrdinalIgnoreCase)){
+                            // Two fixed question grammars must agree on both
+                            // the name and the question. Never apply this to
+                            // orders or to free dictation.
+                            var minimum=result.Confidence>=.25f?.30f:.68f;
+                            if(heard!=null && heard.Confidence>=minimum && String.Equals(heard.Text,result.Text,StringComparison.OrdinalIgnoreCase)){
                                 u.Add(heard.Text,heard.Confidence);return;
                             }
                         }finally{orders.SetInputToNull();}
@@ -246,7 +273,7 @@ static class Words
         using(var audio=new MemoryStream()){
             result.Audio.WriteToWaveStream(audio);
             audio.Position=0;
-            var plain=orders.Grammars.OfType<DirectGrammar>().FirstOrDefault(g=>g.Terms.Contains(result.Text.ToLowerInvariant()));
+            var plain=orders.Grammars.OfType<DirectGrammar>().FirstOrDefault(g=>g.Terms.Contains(text));
             foreach(var grammar in orders.Grammars)grammar.Enabled=plain==null?grammar.Name=="orders":grammar==plain;
             orders.SetInputToWaveStream(audio);
             try{
@@ -452,7 +479,7 @@ static class Words
                     "pilot could you take off","hey squad go over there","you two please check that out","can you two move up","pilot can you take us up","full squad formation",
                     "shoot those blue monkeys","shoot those enemies","gas those hostiles","burn those enemies","gas them","burn them","shoot those monkeys","open fire on those hostiles","squad go this way","pilot get us in the air","you two cover me","squad move your asses over there",
                     "Parker what are we going to do about the people working at the mine",
-                    "Parker why are you playing golf", "Parker where are the trucks", "Selfridge are we making money",
+                    "Parker how are you", "Parker why are you playing golf", "Parker where are the trucks", "Selfridge are we making money",
                     "we can meet at the mine tomorrow","are you coming to the beach","today I talked to Parker","don't attack that enemy","he was going to check that out","command open the gate","tower request landing","pilot do not take off","squad don't attack that enemy","please do not move there","you two don't move up",
                     "do not shoot them","don't shoot those enemies","you two don't burn them","never gas them","don't fire","pilot do not land there","you two don't go over there"}){
                     using(var wav=new MemoryStream()){
@@ -488,7 +515,7 @@ static class Words
                 }
                 rows.Add(verified+" of 46. Synthetic English orders, no microphone.");
                 rows.Add(synonyms+" additional same-order synonyms. All other differences are logged separately.");
-                rows.Add(questions+" of 4. Addressed Parker questions.");
+                rows.Add(questions+" of 5. Addressed Parker questions.");
                 rows.Add(ignored+" of 18. Rejected unrelated speech and negated orders.");
                 rows.Add(unsafeMatches+" unexpected matches. CHECK indicates a miss or mismatch.");
                 if(unsafeMatches>0||ignored!=18||verified<32||questions==0)
@@ -683,7 +710,10 @@ sealed class VoiceConsole:Display{
             var signal=VoiceSignal.Read(folder,id,Now);
             if(signal==null || signal.Source!=activeVoice || signal.On)return;
             var result=utterance.Route(activeMode,terms,out op);
-            if(result==null)return;
+            if(result==null){
+                Send("info","No clear command. Try one short phrase.");
+                return;
+            }
             Send(op,result);
             Accepted(op,result);
         }catch(Exception){State(Link.Error,"","","Recognition interrupted. Repeat your request.");}
@@ -751,6 +781,7 @@ sealed class VoiceConsole:Display{
             engine.RecognizeAsync(RecognizeMode.Multiple);
             State(Link.Live,signal.Mode,signal.Binding);
         }catch(Exception){
+            Send("info","Check your Windows recording device and GMod voice settings.");
             State(Link.Error,"","","Check your Windows recording device and the game’s voice settings.");
             disregard=true;gate.Reset();
             try{if(running)engine.RecognizeAsyncCancel();engine.SetInputToNull();}catch{}

@@ -1,10 +1,10 @@
-# RDA Server Voice · 0.7.16
+# RDA Server Voice · 0.7.17
 
 Use normal Garry’s Mod voice chat near a squadmate, an AI pilot or Parker. This optional server addon connects the RDA addons to the local English speech engine in [Auris v1.4.0](https://github.com/ds-kimi/Auris/releases/tag/v1.4.0). Players receive Lua through GMod as usual. They don't install a Windows app, a model or a native module.
 
 ## What players do
 
-1. Open **Q → RDA SEC-OPS → RP radio & voice** under RDA Tactical or RDA NextBots. Choose **Enable voice recognition on this server**. The client remembers this choice for the server address. The Windows companion pauses when server recognition is active.
+1. Open **Q → RDA SEC-OPS → Voice & subtitles** under RDA Tactical or RDA NextBots. Choose **Enable voice recognition on this server**. The client remembers this choice for the server address. The Windows companion pauses when server recognition is active.
 2. Hold your usual **GMod voice key**, pause briefly for the voice indicator, speak one short sentence and release. Let the previous answer finish before giving another order.
 3. Near Parker, try “Selfridge” or “Parker, where are the trucks?” Near a soldier from your own squad, say “on me”, “single column on me”, “check that out” or “secure the area”. Say “Squad, hold” for a one-word order. Keep aiming at the intended target until the order is acknowledged.
 4. To withdraw, choose **Stop server recognition** in the same menu. Also untick **Use RDA Voice on this PC** if you previously enabled the desktop app and do not want that fallback.
@@ -21,13 +21,13 @@ Players can use the Commands tab in the optional Windows app as a reference. The
 
 ## Before installing
 
-Use a stopped, backed-up 64-bit dedicated server. Install **RDA NextBots 0.7.16** and its dependencies. Install **RDA Tactical Map 0.7.16** as well for squad commands. Access to these Workshop addons is separate from this public download. The server administrator must be able to install native modules. Check the [upstream requirements and license](https://github.com/ds-kimi/Auris/tree/v1.4.0) before deploying.
+Use a stopped, backed-up 64-bit dedicated server. Install **RDA NextBots 0.7.17** and its dependencies. Install **RDA Tactical Map 0.7.17** as well for squad commands. Access to these Workshop addons is separate from this public download. The server administrator must be able to install native modules. Check the [upstream requirements and license](https://github.com/ds-kimi/Auris/tree/v1.4.0) before deploying.
 
 Choose a dedicated Auris setup with no logger, subtitles extension, Discord relay, custom transcription subscriber, or cloud backend. The bridge checks for competing consumers and expects a local model. Inform players before enabling the module. Auris temporarily buffers game voice on the server, including voice before the transcription decision. RDA only submits eligible, opted-in speech for local transcription and does not save audio files or log transcripts. Normal speech within earshot can be processed even if it is not an order. Recognition can make mistakes. Use the server policy below to exclude private channels. This addon cannot control recordings made by other software.
 
 ## Install on the server
 
-1. Extract **RDA_Server_Voice_v0.7.16.zip** into the server’s **garrysmod** folder. It includes the RDA bridge and a copy of the free Auris base Lua addon configured for one CPU worker. Do not mix it with another Auris installation.
+1. Extract **RDA_Server_Voice_v0.7.17.zip** into the server’s **garrysmod** folder. It includes the RDA bridge and a copy of the free Auris base Lua addon configured for one CPU worker. Do not mix it with another Auris installation.
 2. Download the matching upstream CPU module for [Windows x64](https://github.com/ds-kimi/Auris/releases/download/v1.4.0/auris-v1.4.0-gm_auris_win64-cpu.zip) or [Linux x64](https://github.com/ds-kimi/Auris/releases/download/v1.4.0/auris-v1.4.0-gm_auris_linux64-cpu.zip). Put the extracted **gmsv_auris_win64.dll** or **gmsv_auris_linux64.dll** in **garrysmod/lua/bin/**. Keep the upstream filename, including .dll on Linux.
 3. Download the [English ACFT model from FUTO](https://voiceinput.futo.org/VoiceInput/base_en_acft_q8_0.bin) into **garrysmod/data/auris/base_en_acft_q8_0.bin**. Create missing directories. See **Dependencies.sha256** for the files used in verification.
 4. For custom gamemodes, configure the local public voice policy below. Start the server and run **rda_server_voice_status** in the server console. Look for **Local Auris**. If the option doesn't appear in Q, check the module, model, RDA versions and policy. Restart after changing dependencies.

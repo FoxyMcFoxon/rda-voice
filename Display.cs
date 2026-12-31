@@ -1,4 +1,4 @@
-// RDA Voice 0.7.16. All UI art is rendered locally with GDI+.
+// RDA Voice 0.7.17. All UI art is rendered locally with GDI+.
 // RDA wordmark and four-circle geometry adapted from the Tactical addon.
 // Cody escouade delta / Maxinvestigator (2017), Commons PD-textlogo
 // https://commons.wikimedia.org/wiki/File:Resources_Development_Administration_(RDA).svg
@@ -250,7 +250,7 @@ class Display:Form {
         if(detail!="")return detail;
         switch(link){
             case Link.Waiting:return "Join a game with RDA NextBots. Keep the game window active.";
-            case Link.Disabled:return "In Q → RDA SEC-OPS → RP radio & voice, enable “Use RDA Voice on this PC”.";
+            case Link.Disabled:return "In Q → RDA SEC-OPS → Voice & subtitles, enable “Use RDA Voice on this PC”.";
             case Link.Distant:return "Move closer to Parker, your troops or a pilot.";
             case Link.Ready:return "Hold your GMod voice key, speak clearly, then release.";
             case Link.Live:return "Normal voice chat is active. Others may hear you.";
@@ -375,7 +375,7 @@ class Display:Form {
         Rule(g,24,416,600,Line);
         if(String.IsNullOrEmpty(last)){
             DrawText(g,"SETUP",27,432,83,20,12,Gold,true,true);
-            DrawText(g,"Q → RDA SEC-OPS → RP radio & voice → Use RDA Voice on this PC",98,429,534,25,14,TextWhite);
+            DrawText(g,"Q → RDA SEC-OPS → Voice & subtitles → Use RDA Voice on this PC",98,429,534,25,14,TextWhite);
         }else{
             DrawText(g,channel=="parker"?"PARKER":channel=="pilot"?"PILOT":"SQUAD",27,432,83,20,12,Gold,true,true);
             DrawText(g,last,98,429,510,25,14,TextWhite);
@@ -384,7 +384,7 @@ class Display:Form {
         string active=link==Link.Live?"MIC ACTIVE":"MIC CLOSED";
         DrawText(g,active,27,464,124,20,12,link==Link.Live?Lime:Dim,true,true);
         DrawText(g,"English    /    Local recognition    /    No audio saved",153,464,413,20,12,Dim,false,true);
-        DrawText(g,"0.7.16",577,464,55,20,12,Dim,false,true);
+        DrawText(g,"0.7.17",577,464,55,20,12,Dim,false,true);
         using(var frame=new Pen(Line,1))g.DrawRectangle(frame,0,0,W-1,H-1);
         Fill(g,0,0,4,66,Gold);
     }

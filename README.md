@@ -1,12 +1,12 @@
-# RDA Voice 0.7.16 for Garry’s Mod
+# RDA Voice 0.7.17 for Garry’s Mod
 
 Use the regular game voice key near your squad, your AI pilot or the administrator. Open the searchable Commands tab in RDA Voice for examples. The matching RDA NextBots and Tactical addons are distributed separately. You need access to those addons to use voice gameplay.
 
 | Who | Download | Setup |
 | --- | --- | --- |
-| Players on a server with speech enabled | No app required | Enable voice recognition on this server in the RP radio & voice panel |
-| Server owners | [Server addon ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.16/RDA_Server_Voice_v0.7.16.zip) | [Server setup and dependencies](Server_setup.md) |
-| Players using local recognition | [Windows app ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.16/RDA_Voice_Windows_v0.7.16.zip) | Extract and run **RDA Voice.exe** |
+| Players on a server with speech enabled | No app required | Enable voice recognition on this server in the Voice & subtitles panel |
+| Server owners | [Server addon ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.17/RDA_Server_Voice_v0.7.17.zip) | [Server setup and dependencies](Server_setup.md) |
+| Players using local recognition | [Windows app ZIP](https://github.com/FoxyMcFoxon/rda-voice/releases/download/v0.7.17/RDA_Voice_Windows_v0.7.17.zip) | Extract and run **RDA Voice.exe** |
 
 ![RDA Voice Windows interface preview with a nearby listener](RDA-Voice.png)
 
@@ -24,12 +24,14 @@ Use your usual Garry’s Mod voice key to give your squad an order, address one 
 
 **Server voice enabled** — Follow the server’s opt-in instructions. Leave this desktop app closed if your server recognizes speech for you.
 
-**Local voice on Windows** — Run this optional app on the PC where you play. It works with the 0.7.16 RDA addons and the Windows English desktop speech recognizer. Use matching NextBots for Parker and AI pilots. Add Tactical Map for squad and small-group orders.
+**Local voice on Windows** — Run this optional app on the PC where you play. It works with the 0.7.17 RDA addons and the Windows English desktop speech recognizer. Use matching NextBots for Parker and AI pilots. Add Tactical Map for squad and small-group orders.
 
-1. Extract **RDA_Voice_Windows_v0.7.16.zip** to a folder outside the game. Run **RDA Voice.exe** and leave it open or minimized. No administrator privileges or system startup task are needed.
-2. Open **Q → RDA SEC-OPS → RDA Tactical → RP radio & voice**. Enable **Use RDA Voice on this PC**. With only NextBots, look under RDA NextBots instead.
+1. Extract **RDA_Voice_Windows_v0.7.17.zip** to a folder outside the game. Run **RDA Voice.exe** and leave it open or minimized. No administrator privileges or system startup task are needed.
+2. Open **Q → RDA SEC-OPS → RDA Tactical → Voice & subtitles → Microphone**. Enable **Use RDA Voice on this PC**. With only NextBots, look under RDA NextBots instead.
 3. Return to the game and move into speaking range with a clear line of sight. For orders, lead or select a squad you can command.
 4. Hold your regular **GMod voice-chat key**, wait a beat for the voice indicator, say one phrase, then release. Keep it under ten seconds. There is no separate order key.
+
+**Quick check** — Stand close to Parker and hold your game voice key. Say “Parker, how are you?” and release. Look for Listening, followed by Heard and the words recognized. If the game reports no nearby listener, get closer. If the game is waiting for RDA Voice, check the Monitor tab. Press E for a voiced conversation at any time, scroll through replies and press E to choose. Reload closes the choices.
 
 ## Find a voice command
 

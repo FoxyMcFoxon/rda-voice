@@ -1,4 +1,4 @@
--- RDA Server Voice 0.7.16. Install on the server only, with the offline
+-- RDA Server Voice 0.7.17. Install on the server only, with the offline
 -- Auris base addon. Player authorization stays in the RDA game modules.
 if CLIENT then return end
 local id,consent="RDA715_OfflineSpeech","RDA715_Consent"
@@ -63,7 +63,7 @@ net.Receive(consent,function(bits,p)
     if p.RDAListenConsent or not current or not master:GetBool() or (p.RDAConsentDue or 0)>CurTime() then return end
     p.RDAConsentDue=CurTime()+.45
     set(p,true)
-    p:ChatPrint("[RDA] Server voice enabled. Use your normal voice key near your squad, your pilot or Parker. Turn it off in Q > RDA SEC-OPS > RP radio & voice.")
+    p:ChatPrint("[RDA] Server voice enabled. Use your normal voice key near your squad, your pilot or Parker. Turn it off in Q > RDA SEC-OPS > Voice & subtitles.")
 end)
 hook.Add("PlayerDisconnected",id,function(p) api.Cancel(p);p.RDAListenConsent=nil end)
 hook.Add("PlayerDeath",id,function(p) api.Cancel(p) end)
