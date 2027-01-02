@@ -31,7 +31,7 @@ static class Guide{
             while((line=reader.ReadLine())!=null){
                 if(String.IsNullOrWhiteSpace(line))continue;
                 var cell=line.Split('\t');
-                if(cell.Length!=7||cell[2].Length!=1||!"suapi".Contains(cell[2]))
+                if(cell.Length!=7||cell[2].Length!=1||!"suapiqg".Contains(cell[2]))
                     throw new InvalidDataException("Malformed command guide");
                 var row=new Row{Group=cell[0],Title=cell[1],Mode=cell[2],Canonical=cell[3],Sample=cell[5],Tip=cell[6]};
                 row.Say=(cell[3]+"|"+cell[4]).Split(new[]{'|'},StringSplitOptions.RemoveEmptyEntries);
@@ -146,6 +146,30 @@ static class Words
         var terms=verify?null:Build(names);
         engine.UnloadAllGrammars();
         engine.LoadGrammar(Phrases(engine,names,false));
+        var colonel=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        colonel.Append(new Choices("Colonel","Quaritch","Colonel Quaritch","Miles Quaritch","Colonel Miles Quaritch","Hey Colonel","Hello Colonel","Hey Quaritch"));
+        var topics=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        topics.Append(new Choices(ColonelTopics.OrderBy(x=>x).ToArray()));
+        colonel.Append(topics,0,1);
+        engine.LoadGrammar(new Grammar(colonel){Name="quaritch",Enabled=!verify});
+        var grace=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        grace.Append(new Choices("Grace","Doctor Augustine","Grace Augustine","Doctor Grace Augustine","Hey Grace","Hello Grace","Hi Grace"));
+        var study=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        study.Append(new Choices(GraceTopics.OrderBy(x=>x).ToArray()));
+        grace.Append(study,0,1);
+        engine.LoadGrammar(new Grammar(grace){Name="grace",Enabled=!verify});
+        // Compare short squad orders against the bare call and its common
+        // negations on both passes. Only complete orders can pass verification.
+        var callsign=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        var shortCalls=new HashSet<string>{"squad hold","squad hold position","squad on me"};
+        callsign.Append(new Choices(shortCalls.Concat(new[]{"squad","squad hold off","squad do not hold","squad don't hold"}).ToArray()));
+        engine.LoadGrammar(new DirectGrammar(callsign,shortCalls){Name="squadCue",Enabled=!verify});
+        // Let an ordinary “squad” + movement phrase compete directly with dictation.
+        var moves=new HashSet<string>(Guide.All.Where(r=>r.Group=="Movement"&&r.Title=="Move")
+            .SelectMany(r=>r.Say).Where(x=>!Strong.IsMatch(x)).Select(x=>"squad "+x));
+        var march=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        march.Append(new Choices(moves.OrderBy(x=>x).ToArray()));
+        engine.LoadGrammar(new DirectGrammar(march,moves){Name="squadMove",Enabled=!verify});
         // Pilots have a separate, complete set of cockpit calls. A direct
         // match verifies against that full set rather than all ground troops.
         var calls=new HashSet<string>(Core("a"));
@@ -183,7 +207,7 @@ static class Words
         else{
             var formations=new HashSet<string>(Core("u").Concat(Core("s"))
                 .Where(s=>!Strong.IsMatch(s) && (s=="on me"||s.Contains("formation")||s.StartsWith("form ")))
-                .Select(s=>"full squad "+s));
+                .Select(s=>s.StartsWith("full squad ")?s:"full squad "+s));
             var formation=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
             formation.Append(new Choices(formations.OrderBy(x=>x).ToArray()));
             engine.LoadGrammar(new DirectGrammar(formation,formations){Name="formation",Enabled=false});
@@ -217,21 +241,103 @@ static class Words
         @"^(?:(?:hey|hi|hello|excuse me|good morning|good afternoon|good evening)[ ,.!?\-]+)?"+
         @"(?:(?:(?:mr\.?|mister) +)?(?:parker(?: +selfridge)?|selfridge)(?:[ ,.!?\-]+|$))+",
         RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex officerAddress=new Regex(
+        @"^(?:(?:hey|hi|hello|excuse me|good morning|good afternoon|good evening)[ ,.!?\-]+)?"+
+        @"(?:(?:colonel|col\.?)(?: +(?:miles +)?quaritch)?|(?:miles +)?quaritch)(?:[ ,.!?\-]+|$)",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex doctorAddress=new Regex(
+        @"^(?:(?:hey|hi|hello|excuse me|good morning|good afternoon|good evening)[ ,.!?\-]+)?"+
+        @"(?:(?:dr\.?|doctor) +)?(?:grace(?: +augustine)?|augustine)(?:[ ,.!?\-]+|$)",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    // Keep the command guide and desktop speech choices in sync. The first
+    // addressee owns the whole question, even when it mentions another NPC.
+    static readonly HashSet<string> ColonelTopics=new HashSet<string>(
+        Core("q").Select(line=>officerAddress.Replace(line,"",1).Trim()).Where(x=>x.Length>0),
+        StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> GraceTopics=new HashSet<string>(
+        Core("g").Select(line=>doctorAddress.Replace(line,"",1).Trim()).Where(x=>x.Length>0),
+        StringComparer.OrdinalIgnoreCase);
     public static string Question(string text){
         if(String.IsNullOrWhiteSpace(text)||text.Length>512||text.Any(Char.IsControl))return null;
         var clean=Regex.Replace(text,@"\s+"," ").Trim();
         var match=address.Match(clean);
+        var recipient="Parker ";
+        if(!match.Success){match=officerAddress.Match(clean);recipient="Quaritch ";}
+        if(!match.Success){match=doctorAddress.Match(clean);recipient="Grace ";}
         if(!match.Success)return null;
         clean=Regex.Replace(clean.Substring(match.Length),@"[^\p{L}\p{M}\p{N}.,?!'’\- ]+"," ").Trim();
         if(clean.Length==0)clean="hello";
-        var phrase="Parker "+clean;
+        if(recipient!="Parker "){
+            clean=Regex.Replace(clean,@"\bparker\b","Parker",RegexOptions.IgnoreCase);
+            clean=Regex.Replace(clean,@"\bpandora\b","Pandora",RegexOptions.IgnoreCase);
+            clean=Regex.Replace(clean,@"\bna[ ’']?vi\b","navi",RegexOptions.IgnoreCase);
+        }
+        var phrase=recipient+clean;
         return Encoding.UTF8.GetByteCount(phrase)<=176?phrase:null;
     }
 
+    // Only whole final phrases count. A partial "pilot take ..." hypothesis
+    // must never end the test or trigger an order.
+    static string Plain(string text){
+        if(String.IsNullOrWhiteSpace(text)||text.Length>176||text.Any(Char.IsControl))return "";
+        return Regex.Replace(text.Trim().ToLowerInvariant().TrimEnd('.','?','!'),@"[ ,]+"," ").Trim();
+    }
+    static bool Greeting(string text){
+        var prompt=Plain(text);
+        var match=officerAddress.Match(prompt);
+        if(match.Success)return match.Length==prompt.Length||ColonelTopics.Contains(prompt.Substring(match.Length));
+        match=doctorAddress.Match(prompt);
+        if(match.Success)return match.Length==prompt.Length||GraceTopics.Contains(prompt.Substring(match.Length));
+        return Regex.IsMatch(Plain(text),@"^(?:(?:hey|hello|hi) )?(?:(?:mr\.?|mister) )?(?:parker(?: selfridge)?|selfridge) how are you(?: doing)?$");
+    }
+    public static string SquadCue(string text){
+        var cue=Plain(text);
+        return cue=="squad"||cue=="squad hold off"?cue:null;
+    }
+    // This small vocabulary only helps the local test. An unverified
+    // transcription is never a substitute for a live flight or squad order.
+    public static Grammar PracticeGrammar(SpeechRecognitionEngine engine){
+        var b=new GrammarBuilder{Culture=engine.RecognizerInfo.Culture};
+        b.Append(new Choices("pilot take off","Parker how are you","Selfridge how are you"));
+        return new Grammar(b){Name="mic_check",Enabled=false};
+    }
+    public static string PracticeText(string text,HashSet<string> known){
+        if(Greeting(text))return Question(text);
+        return SquadCue(text)??Order(text,known,1);
+    }
+    // With dictation active, Windows sometimes rejects a complete named question.
+    // Retry only that closed vocabulary, with identical address and words required
+    // on a second pass over the same in-memory audio. Never retry an order.
+    public static void Rejected(SpeechRecognitionEngine verify,RecognitionResult result,Utterance u,bool allowQuestions){
+        if(result!=null&&result.Grammar!=null&&result.Grammar.Name=="squadCue"&&SquadCue(result.Text)!=null){
+            u.AddCue(result.Text);return;
+        }
+        if(!allowQuestions){u.unclear=true;return;}
+        if(result!=null&&result.Grammar!=null&&(result.Grammar.Name=="quaritch"||result.Grammar.Name=="grace")&&
+            result.Audio!=null&&Greeting(result.Text)){
+            using(var clip=new MemoryStream()){
+                result.Audio.WriteToWaveStream(clip);clip.Position=0;
+                foreach(var g in verify.Grammars)g.Enabled=g.Name==result.Grammar.Name;
+                verify.SetInputToWaveStream(clip);
+                try{
+                    var check=verify.Recognize();
+                    if(check!=null&&check.Confidence>=.45f&&
+                        String.Equals(check.Text,result.Text,StringComparison.OrdinalIgnoreCase)){
+                        u.AddGreeting(check.Text);return;
+                    }
+                }finally{verify.SetInputToNull();}
+            }
+        }
+        u.unclear=true;
+    }
     public static void Confirm(SpeechRecognitionEngine orders,RecognitionResult result,Utterance u,HashSet<string> terms){
         if(result==null || result.Grammar==null || result.Grammar.Name=="ignore"){
             u.unclear=true;return;
         }
+        if(SquadCue(result.Text)!=null){u.AddCue(result.Text);return;}
+        // A final recognized, explicitly addressed greeting needs no
+        // operational confirmation. It can only route to its named listener.
+        if(Greeting(result.Text)){u.AddGreeting(result.Text);return;}
         // Verify a complete order against a separate constrained grammar
         // using only this result's in-memory samples. A failed free-speech
         // match, non-order or name ambiguity never enters this pass.
@@ -306,25 +412,55 @@ static class Words
         double confidence=1;
         public bool unclear;
         public double VerifiedScore {get{return confidence;}}
+        string greeting,cue;
+        public string Cue {get{return !unclear&&parts.Count==0&&greeting==null?cue:null;}}
+        public void AddCue(string text){
+            if(cue!=null||parts.Count!=0||greeting!=null){unclear=true;return;}
+            cue=SquadCue(text);
+            if(cue==null)unclear=true;
+        }
+        public string Feedback(string mode){
+            if(Cue!=null&&VoiceSignal.ValidMode(mode)&&VoiceSignal.HasSquad(mode))
+                return Cue=="squad"?"Squad heard. No order sent. Try Squad, on me.":"Squad, hold off heard. Practice only. No order sent.";
+            return null;
+        }
+        public void AddGreeting(string text){
+            if(!Greeting(text)||parts.Count!=0||greeting!=null){unclear=true;return;}
+            greeting=Question(text);
+        }
         public void Add(string text,double quality){
             if(String.IsNullOrWhiteSpace(text)||parts.Count>=10||text.Length>512||quality<.30){unclear=true;return;}
             confidence=Math.Min(confidence,quality);
             parts.Add(text);
         }
+        static string ToListener(string question,string mode,out string op){
+            op=null;
+            if(question.StartsWith("Grace ",StringComparison.Ordinal)){
+                if(!mode.Contains("g"))return null;
+                op="grace";
+                return question;
+            }
+            bool officer=question.StartsWith("Quaritch ",StringComparison.Ordinal);
+            if(officer?!mode.Contains("q"):!VoiceSignal.HasParker(mode))return null;
+            op=officer?"quaritch":"parker";
+            return question;
+        }
         public string Route(string mode,HashSet<string> known,out string op){
             op=null;
-            if(unclear||parts.Count==0)return null;
+            if(unclear||cue!=null||!VoiceSignal.ValidMode(mode))return null;
+            if(greeting!=null){
+                if(parts.Count!=0)return null;
+                return ToListener(greeting,mode,out op);
+            }
+            if(parts.Count==0)return null;
             var text=String.Join(" ",parts);
             var question=Question(text);
-            if(question!=null){
-                if(mode!="b"&&!mode.Contains("p"))return null;
-                op="parker";return question;
-            }
+            if(question!=null)return ToListener(question,mode,out op);
             if(parts.Count!=1)return null;
             var order=Order(text,known,confidence);
             if(order==null)return null;
             if(order.StartsWith("pilot ")){if(!mode.Contains("a"))return null;op="pilot";}
-            else {if(mode!="b"&&!mode.Contains("s"))return null;op="squad";}
+            else {if(!VoiceSignal.HasSquad(mode))return null;op="squad";}
             return order;
         }
     }
@@ -337,6 +473,40 @@ static class Words
             || Question("Parker "+new string('a',169))==null || Question("Parker "+new string('é',85))!=null)
             throw new InvalidOperationException("Parker prefix or UTF-8 limit failed.");
         rows.Add("PASS addressed questions, greetings, rejection of unrelated speech and 176-byte limit.");
+        foreach(var sample in new[]{"Parker how are you","Parker, how are you?","Hey Selfridge, how are you doing?"}){
+            var hello=new Utterance();hello.AddGreeting(sample);
+            string listener;
+            if(hello.Route("s",terms,out listener)!=null||hello.Route("a",terms,out listener)!=null
+                ||hello.Route("psa",terms,out listener)!=Question(sample)||listener!="parker")
+                throw new InvalidOperationException("Bad Parker routing");
+            hello.Add("pilot take off",1);
+            if(hello.Route("psa",terms,out listener)!=null)throw new InvalidOperationException("Mixed utterance");
+        }
+        foreach(var bad in new[]{"pilot do not take off","pilot don't take off","Parker how are you attack him","today I saw Parker","squad hold off and shoot","take off","how are you","squad do not hold"}){
+            if(PracticeText(bad,terms)!=null)throw new InvalidOperationException("Practice false match "+bad);
+        }
+        if(PracticeText("Parker how are you",terms)!="Parker how are you"||PracticeText("Squad, hold off.",terms)!="squad hold off"
+           ||Order("squad hold off",terms,1)!=null||PracticeText("Pilot, take off!",terms)!="pilot take off")
+            throw new InvalidOperationException("Missing practice phrase or live alias leak");
+        foreach(var cue in new[]{"Squad!","Squad, hold off."}){
+            var prompt=new Utterance();prompt.AddCue(cue);
+            string label;
+            if(PracticeText(cue,terms)==null||Order(cue,terms,1)!=null||prompt.Route("psaq",terms,out label)!=null
+               ||label!=null||prompt.Feedback("psaq")==null||prompt.Feedback("aq")!=null)
+                throw new InvalidOperationException("Squad feedback must never issue an order.");
+            prompt.Add("squad hold",.99);
+            if(prompt.Route("s",terms,out label)!=null||prompt.Feedback("s")!=null)
+                throw new InvalidOperationException("Ambiguous call cannot become an order.");
+        }
+        foreach(var text in new[]{"Squad, on me.","Squad, hold position."}){
+            if(SquadCue(text)!=null||Order(text,terms,1)==null)
+                throw new InvalidOperationException("Complete order lost: "+text);
+        }
+        foreach(var text in new[]{"I heard the squad","the squad","squad and","squat","squad do not hold","squad hold off and shoot"}){
+            if(SquadCue(text)!=null||PracticeText(text,terms)!=null)throw new InvalidOperationException("False cue: "+text);
+        }
+        rows.Add("PASS squad-only and hold-off feedback without orders. Complete orders and nearby listeners stay distinct.");
+        rows.Add("PASS exact addressed greeting, isolated practice phrases, compound and negative checks.");
         VoiceSignal.Check();
         rows.Add("PASS bind handling, VC confirmation, timeout, release, mode, stale and cross-session rejection.");
         foreach(string value in new[]{"hold","stay","regroup","stop","wedge","secure","attack","command status","tower request landing",
@@ -363,12 +533,56 @@ static class Words
         }
         var split=new Utterance();split.Add("hold position",.9);split.Add("on me",.9);
         if(split.Route("b",terms,out route)!=null)throw new InvalidOperationException("Two orders accepted in one press.");
-        foreach(var mode in new[]{"a","sa","pa","psa","p","s","b"}){
+        const string signal="1234567890123456";
+        foreach(var name in new[]{"Colonel","Quaritch","Miles Quaritch","Colonel Quaritch","Colonel Miles Quaritch","Col. Quaritch"}){
+            if(Question(name)!="Quaritch hello"||Question(name+", what about Parker?")!="Quaritch what about Parker?"
+                ||Question(name+" "+new string('a',167))!="Quaritch "+new string('a',167)||Question(name+" "+new string('a',168))!=null)
+                throw new InvalidOperationException("Colonel address or UTF-8 limit "+name);
+        }
+        foreach(var bad in new[]{"Colonels","Where is Quaritch","Parkers","Quaritch's patrol","Miles","I saw the Colonel today","Colonel\nstatus"})
+            if(Question(bad)!=null)throw new InvalidOperationException("Unaddressed speech "+bad);
+        foreach(var bad in new[]{"qq","qp","ppq","ps","bqq","qsa","apq","psaqq",""})
+            if(VoiceSignal.ValidMode(bad))throw new InvalidOperationException("Malformed mode "+bad);
+        foreach(var row in Guide.All.Where(r=>r.Mode=="q")){
+            foreach(var value in row.Say.Concat(new[]{row.Sample})){
+                var u=new Utterance();u.Add(value,.95);
+                if(u.Route("psa",terms,out route)!=null||u.Route("q",terms,out route)==null||route!="quaritch"
+                    ||Order(value,terms,1)!=null)throw new InvalidOperationException("Colonel routing: "+value);
+            }
+        }
+        var greeting=new Utterance();greeting.AddGreeting("Colonel, what about Parker?");
+        if(greeting.Route("psaq",terms,out route)!="Quaritch what about Parker?"||route!="quaritch"||
+            greeting.Route("p",terms,out route)!=null)throw new InvalidOperationException("Wrong addressee");
+        rows.Add("PASS Quaritch questions, dialogue only, mixed listeners, long names and references to Parker.");
+        foreach(var row in Guide.All.Where(r=>r.Mode=="g")){
+            foreach(var prompt in row.Say.Concat(new[]{row.Sample})){
+                var call=new Utterance();call.AddGreeting(prompt);
+                var expected=Question(prompt);
+                if(expected==null||!expected.StartsWith("Grace ")||PracticeText(prompt,terms)!=expected
+                    ||call.Route("psaq",terms,out route)!=null||call.Route("g",terms,out route)!=expected||route!="grace"
+                    ||Order(prompt,terms,1)!=null)throw new InvalidOperationException("Bad Grace question: "+prompt);
+            }
+        }
+        foreach(var bad in new[]{"Graceful","Grace's samples","Where is Grace","Dr Graceful","Grace\nstatus","I spoke to Grace"})
+            if(Question(bad)!=null)throw new InvalidOperationException("Unaddressed speech "+bad);
+        foreach(var bad in new[]{"gg","gq","gp","gsa","pgq","psaqgg","bqgg"})
+            if(VoiceSignal.ValidMode(bad))throw new InvalidOperationException("Malformed mode "+bad);
+        if(Question("Dr. Augustine, tell me about Pandora")!="Grace tell me about Pandora"
+            ||Question("Doctor Grace Augustine, how does the link work?")!="Grace how does the link work?"
+            ||Question("Colonel, what about Grace?")!="Quaritch what about Grace?"
+            ||Question("Grace "+new string('a',170))==null||Question("Grace "+new string('a',171))!=null)
+            throw new InvalidOperationException("Grace address, routing or voice length");
+        rows.Add("PASS all Grace guide phrases, normal voice and microphone practice, listener separation and length limits.");
+        var oldModes=new[]{"a","sa","pa","psa","p","s","b","q","bq","pq","sq","aq","psq","paq","saq","psaq"};
+        foreach(var mode in oldModes.Concat(oldModes.Select(m=>m+"g")).Concat(new[]{"g"})){
+            if(VoiceSignal.Parse(signal+" 100 v 1 "+mode,signal,100)==null)throw new InvalidOperationException("Bad signal "+mode);
             if(!VoiceSignal.ValidMode(mode))throw new InvalidOperationException("Bad listener mode "+mode);
             foreach(var value in new[]{"you two go over there","you three hold","both of you secure the area",
-              "everyone form up on me","pilot take off","pilot land there","pilot hold position","pilot open the doors","parker hello"}){
-                string expected=value.StartsWith("pilot ")?"pilot":value.StartsWith("parker ")?"parker":"squad";
-                bool allowed=expected=="pilot"?mode.Contains("a"):mode=="b"||mode.Contains(expected=="parker"?"p":"s");
+              "everyone form up on me","pilot take off","pilot land there","pilot hold position","pilot open the doors","parker hello","colonel how are you","colonel attack that enemy",
+              "grace how does the avatar program work","grace pilot take off","grace attack that enemy"}){
+                string expected=value.StartsWith("pilot ")?"pilot":value.StartsWith("parker ")?"parker":value.StartsWith("colonel ")?"quaritch":value.StartsWith("grace ")?"grace":"squad";
+                bool allowed=expected=="quaritch"?mode.Contains("q"):expected=="grace"?mode.Contains("g"):expected=="pilot"?mode.Contains("a"):
+                    mode.Contains("b")||mode.Contains(expected=="parker"?"p":"s");
                 var u=new Utterance();u.Add(value,.97);
                 var result=u.Route(mode,terms,out route);
                 if(allowed?(result==null||route!=expected):(result!=null||route!=null))
@@ -474,6 +688,32 @@ static class Words
                 rows.Add("Local speech test | rate "+speaker.Rate+" | "+speaker.Voice.Name+" | "+engine.RecognizerInfo.Culture.Name+" | "+terms.Count+" order phrases + dictation");
                 CheckRoutes(terms,rows);
                 CheckRelease(speaker,rows);
+                int science=0;
+                foreach(var line in new[]{"Grace tell me about Pandora","Grace how does the avatar program work","Grace tell me about the wildlife",
+                    "Doctor Augustine tell me about the forest","Grace tell me about avatars","Grace what about the animals"}){
+                    using(var wav=new MemoryStream()){
+                        speaker.SetOutputToWaveStream(wav);
+                        speaker.Speak(line);
+                        speaker.SetOutputToNull();
+                        wav.Position=0;
+                        var u=new Utterance();
+                        EventHandler<SpeechRecognitionRejectedEventArgs> retry=(s,e)=>Rejected(orders,e.Result,u,true);
+                        engine.SpeechRecognitionRejected+=retry;
+                        engine.SetInputToWaveStream(wav);
+                        var r=engine.Recognize();
+                        engine.SetInputToNull();
+                        engine.SpeechRecognitionRejected-=retry;
+                        if(r!=null)Confirm(orders,r,u,terms);
+                        string channel;
+                        var heard=u.Route("psaqg",terms,out channel);
+                        bool ok=channel=="grace"&&String.Equals(heard,Question(line),StringComparison.OrdinalIgnoreCase);
+                        rows.Add((ok?"PASS ":"CHECK ")+line+" | "+(heard??"ignored")+" | "+(r!=null?r.Text:"-"));
+                        if(ok)science++;
+                        else if(heard!=null)unsafeMatches++;
+                    }
+                }
+                rows.Add(science+" of 6. Synthetic Grace questions, exact questions and listener.");
+                if(science==0)throw new InvalidOperationException("No Grace questions recognized.");
                 foreach(var line in new[]{"single column on me","check that out","secure the area","on me","wedge formation","attack that enemy","arrest him","arrest her","protect that person","protect captain mason","squad hold","team stop","fall in","regroup on me","form line","hold position","enter the building","secure this room","stay here","check this out",
                     "you two go over there","you three hold","full squad on me","squad move to my mark","pilot take off","pilot land there","pilot open the doors","pilot hold position",
                     "pilot could you take off","hey squad go over there","you two please check that out","can you two move up","pilot can you take us up","full squad formation",
@@ -532,7 +772,14 @@ static class Words
 sealed class VoiceSignal{
     public string Source,Mode,Binding;
     public bool On;
+    public static bool HasParker(string mode){return mode.StartsWith("b",StringComparison.Ordinal)||mode.Contains("p");}
+    public static bool HasSquad(string mode){return mode.StartsWith("b",StringComparison.Ordinal)||mode.Contains("s");}
     public static bool ValidMode(string mode){
+        if(String.IsNullOrEmpty(mode))return false;
+        if(mode=="g")return true;
+        if(mode.EndsWith("g",StringComparison.Ordinal))mode=mode.Substring(0,mode.Length-1);
+        if(mode=="q"||mode=="psq")return true;
+        if(mode.EndsWith("q",StringComparison.Ordinal))mode=mode.Substring(0,mode.Length-1);
         return mode=="a"||mode=="sa"||mode=="pa"||mode=="psa"||mode=="p"||mode=="s"||mode=="b";
     }
     public static VoiceSignal Parse(string line,string id,long now){
@@ -620,6 +867,77 @@ sealed class VoiceConsole:Display{
     string folder="",id="",names="",activeId="",activeFolder="";
     long refresh,recheck,seq=(DateTime.UtcNow.Ticks-621355968000000000L)/10L;
     bool running,stopping,disregard;
+    bool testing,testSound,inputStalled;
+    Grammar practice;
+    string heard="",matched="",recipient="";
+    int lastLevel;
+    MicInput mic;
+    void OpenMic(){
+        signalPeak=lastLevel=0;inputStalled=false;
+        var choice=MicChoice.Find(inputId);
+        SetMicCaption(choice);
+        if(choice==null)throw new IOException("Selected microphone unavailable. Choose a different input below.");
+        if(choice.Muted||choice.VolumePercent==0)throw new IOException("Selected microphone is muted or at zero. Check Windows input settings.");
+        mic=new MicInput(choice.Index);
+        engine.SetInputToAudioStream(mic,MicInput.Format);
+    }
+    void StopMic(){
+        if(mic!=null)mic.Stop();
+    }
+    void CloseMic(){
+        StopMic();
+        try{engine.SetInputToNull();}
+        finally{
+            if(mic!=null){mic.Dispose();mic=null;}
+        }
+    }
+    void Meter(){
+        if(mic==null||stopping)return;
+        var current=mic.Peak;
+        signalPeak=Math.Max(signalPeak,current);
+        if(testing&&signalPeak>=15)testSound=true;
+        lastLevel=Math.Max(current,lastLevel-9);
+        Level(lastLevel);
+        if(mic.Stalled){
+            inputStalled=true;
+            if(testing)EndSample();
+            else StopListening(true);
+        }
+    }
+    void EndSample(){
+        if(stopping||!running)return;
+        stopping=true;
+        StopMic();
+        engine.RecognizeAsyncCancel();
+    }
+    void TestTranscript(RecognitionResult result){
+        if(!testing||disregard||result==null||matched.Length!=0)return;
+        string text=Regex.Replace(result.Text??"",@"\s+"," ").Trim();
+        if(text.Length==0)return;
+        heard=text.Length>47?text.Substring(0,44)+"…":text;
+        testSound=true;
+        HeardHint(heard);
+    }
+    void CheckSample(RecognitionResult result,bool rejected=false){
+        if(!testing||disregard||matched.Length!=0||result==null)return;
+        string who=null,phrase=null;
+        var candidate=new Words.Utterance();
+        try{
+            if(rejected)Words.Rejected(orders,result,candidate,true);
+            else Words.Confirm(orders,result,candidate,terms);
+        }catch{candidate.unclear=true;}
+        phrase=candidate.Route("psaqg",terms,out who);
+        if(phrase==null){
+            // Distinguish an exact transcript from an order that also passed
+            // the action checks. Never send or dispatch anything from here.
+            phrase=Words.PracticeText(result.Text,terms);
+            if(phrase==null){TestTranscript(result);return;}
+            who="test";
+        }
+        matched=phrase;recipient=who;
+        EndSample();
+    }
+    long testEnd;
     static long Now {get {return (long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalSeconds;}}
     static string ForegroundGame(){
         uint pid;
@@ -633,6 +951,8 @@ sealed class VoiceConsole:Display{
     void Grammar(string people){
         terms=Words.LoadVoice(engine,people);
         Words.Load(orders,people);
+        practice=Words.PracticeGrammar(engine);
+        engine.LoadGrammar(practice);
     }
     public VoiceConsole(){
         Shown+=delegate {
@@ -644,21 +964,34 @@ sealed class VoiceConsole:Display{
                 engine.InitialSilenceTimeout=TimeSpan.FromSeconds(10);
                 engine.SpeechRecognized+=delegate(object src,SpeechRecognizedEventArgs e){
                     if(!running||disregard||utterance==null)return;
+                    if(testing){CheckSample(e.Result);return;}
                     try{Words.Confirm(orders,e.Result,utterance,terms);}
                     catch{utterance.unclear=true;}
                 };
-                engine.SpeechRecognitionRejected+=delegate{if(running&&utterance!=null)utterance.unclear=true;};
-                engine.AudioLevelUpdated+=delegate(object src,AudioLevelUpdatedEventArgs e){if(running)Level(e.AudioLevel);};
+                engine.SpeechHypothesized+=delegate(object src,SpeechHypothesizedEventArgs e){
+                    if(!testing||disregard||stopping||e.Result==null)return;
+                    var words=e.Result.Text;
+                    if(!String.IsNullOrWhiteSpace(words))HeardHint(words.Length>47?words.Substring(0,44)+"…":words);
+                };
+                engine.SpeechRecognitionRejected+=delegate(object src,SpeechRecognitionRejectedEventArgs e){
+                    if(testing){CheckSample(e.Result,true);return;}
+                    if(!running||disregard||utterance==null)return;
+                    try{Words.Rejected(orders,e.Result,utterance,activeMode.Contains("q")||activeMode.Contains("g"));}
+                    catch{utterance.unclear=true;}
+                };
+                engine.SpeechDetected+=delegate{if(testing)testSound=true;};
                 engine.RecognizeCompleted+=Completed;
                 poll.Tick+=Tick;poll.Start();
             }catch(Exception){State(Link.Error,"","","Install an English desktop speech recognizer in Windows, then reopen RDA Voice.");}
         };
+        Deactivate+=delegate{CancelTest();};
         FormClosing+=delegate{
-            poll.Stop();disregard=true;
+            poll.Stop();disregard=true;StopMic();
             if(engine!=null){
                 engine.RecognizeCompleted-=Completed;
                 if(running)engine.RecognizeAsyncCancel();
                 engine.Dispose();
+                if(mic!=null){mic.Dispose();mic=null;}
             }
             if(orders!=null)orders.Dispose();
         };
@@ -677,7 +1010,7 @@ sealed class VoiceConsole:Display{
         return true;
     }
     void Send(string kind,string msg){
-        if(folder.Length==0 || id.Length==0)return;
+        if(testing||folder.Length==0 || id.Length==0)return;
         var dest=Path.Combine(folder,"message.txt");
         var line=id+" "+(++seq)+" "+Now+" "+kind+" "+msg;
         try{
@@ -689,18 +1022,79 @@ sealed class VoiceConsole:Display{
         }catch(IOException){State(Link.Error,"","","Could not pass the voice message to the game. Please try again.");}
     }
 
+    // A test never inherits a listener, name list, or destination from a game.
+    // Test and live input share the recognizer but cannot run concurrently.
+    protected override void TestClick(){
+        if(testing){CancelTest();return;}
+        if(!ContainsFocus||running||stopping||engine==null||orders==null)return;
+        gate.Reset();
+        folder=id=activeFolder=activeId=activeVoice=activeMode="";
+        gameWindow=IntPtr.Zero;
+        refresh=recheck=0;
+        testing=true;testSound=disregard=false;
+        heard=matched=recipient="";
+        try{
+            if(names.Length!=0){Grammar("");names="";}
+            practice.Enabled=true;
+            utterance=new Words.Utterance();
+            OpenMic();
+            testEnd=clock.ElapsedMilliseconds+8000;
+            State(Link.Testing);
+            running=true;
+            engine.RecognizeAsync(RecognizeMode.Multiple);
+        }catch(Exception ex){
+            running=testing=false;utterance=null;
+            if(practice!=null)practice.Enabled=false;
+            try{CloseMic();}catch{}
+            State(Link.TestError,"","",ex is IOException?ex.Message:"");
+        }
+    }
+    protected override void CancelTest(){
+        if(testing&&!disregard)StopListening(true);
+    }
+    void FinishTest(RecognizeCompletedEventArgs args){
+        try{
+            if(mic!=null&&mic.Stalled)inputStalled=true;
+            CloseMic();
+            if(disregard||!ContainsFocus){State(Link.Waiting);return;}
+            if(inputStalled){State(Link.TestError,"","","No audio arrived from the device. Reconnect it or select another microphone.");return;}
+            if(args.Error!=null){State(Link.TestError);return;}
+            if(matched.Length==0){
+                string note=heard!=""?"Possible words  /  “"+heard+"”. No exact match.":signalPeak>0&&signalPeak<28?"Very quiet input. Move closer to the mic or check its level.":"";
+                State(testSound?Link.TestMiss:Link.TestSilent,"","",note);return;
+            }
+            if(recipient=="test"){
+                var why=matched=="squad"?"Squad heard. No order sent.":
+                    matched=="squad hold off"?"Practice only. No order sent.":"Voice heard. Action unconfirmed.";
+                State(Link.TestHeard,"","","“"+matched+"”    "+why);
+                return;
+            }
+            var listener=recipient=="parker"?"Parker":recipient=="quaritch"?"Quaritch":recipient=="grace"?"Grace":recipient=="pilot"?"Pilot":"Squad";
+            State(Link.TestMatched,"","",listener+"  /  “"+matched+"”");
+        }catch(Exception){State(Link.TestError);}
+        finally{
+            heard=matched=recipient="";
+            utterance=null;testing=running=stopping=false;
+            if(practice!=null)practice.Enabled=false;
+            gate.Reset();refresh=recheck=0;
+        }
+    }
     void StopListening(bool cancel){
         if(cancel)disregard=true;
         if(!running||stopping)return;
         stopping=true;
+        StopMic();
         if(cancel)engine.RecognizeAsyncCancel();
         else engine.RecognizeAsyncStop();
     }
     void Completed(object sender,RecognizeCompletedEventArgs args){
+        if(testing){FinishTest(args);return;}
         bool released=stopping;
         running=stopping=false;recheck=clock.ElapsedMilliseconds+1200;
         try{
-            engine.SetInputToNull();
+            if(mic!=null&&mic.Stalled)inputStalled=true;
+            CloseMic();
+            if(inputStalled){State(Link.Error,"","","Microphone stopped sending audio. Check the input on Monitor.");return;}
             string token,people,op;
             // RecognizeAsyncStop also sets Cancelled on a normal release.
             // StopListening(true) sets disregard for an actual abort.
@@ -711,7 +1105,7 @@ sealed class VoiceConsole:Display{
             if(signal==null || signal.Source!=activeVoice || signal.On)return;
             var result=utterance.Route(activeMode,terms,out op);
             if(result==null){
-                Send("info","No clear command. Try one short phrase.");
+                Send("info",utterance.Feedback(activeMode)??"No clear command. Try one short phrase.");
                 return;
             }
             Send(op,result);
@@ -721,6 +1115,19 @@ sealed class VoiceConsole:Display{
     }
     void Tick(object sender,EventArgs args){
         var ms=clock.ElapsedMilliseconds;
+        if(running)Meter();
+        if(testing){
+            if(!ContainsFocus){CancelTest();return;}
+            if(stopping)return;
+            if(ms>=testEnd){
+                // Stop can wait for an unfinished utterance. Cancel input at
+                // the deadline and report whether the device picked up sound.
+                EndSample();
+                return;
+            }
+            TestCountdown((int)((testEnd-ms+999)/1000));
+            return;
+        }
         try{
             var window=GetForegroundWindow();
             if(window!=gameWindow){
@@ -746,7 +1153,8 @@ sealed class VoiceConsole:Display{
                         names=people;
                     }
                     if(ms>=recheck){
-                        Send("ready","RDA Voice connected. Use voice chat near Parker, your troops or a pilot.");
+                        // Advertise the Grace channel. Older helpers keep receiving legacy listener sets.
+                        Send("ready","[G] RDA Voice connected. Use voice chat near Grace, Parker, Quaritch, your troops or a pilot.");
                         recheck=ms+2600;
                     }
                 }
@@ -776,7 +1184,7 @@ sealed class VoiceConsole:Display{
             activeId=id;activeFolder=folder;disregard=stopping=false;
             activeVoice=signal.Source;activeMode=signal.Mode;
             utterance=new Words.Utterance();
-            engine.SetInputToDefaultAudioDevice();
+            OpenMic();
             running=true;
             engine.RecognizeAsync(RecognizeMode.Multiple);
             State(Link.Live,signal.Mode,signal.Binding);
@@ -784,7 +1192,8 @@ sealed class VoiceConsole:Display{
             Send("info","Check your Windows recording device and GMod voice settings.");
             State(Link.Error,"","","Check your Windows recording device and the game’s voice settings.");
             disregard=true;gate.Reset();
-            try{if(running)engine.RecognizeAsyncCancel();engine.SetInputToNull();}catch{}
+            try{StopMic();if(running)engine.RecognizeAsyncCancel();}catch{}
+            try{CloseMic();}catch{}
             running=false;utterance=null;refresh=ms+1800;id=folder="";
         }
     }

@@ -1,4 +1,4 @@
-// RDA Voice 0.7.17. All UI art is rendered locally with GDI+.
+// RDA Voice 0.7.29. All UI art is rendered locally with GDI+.
 // RDA wordmark and four-circle geometry adapted from the Tactical addon.
 // Cody escouade delta / Maxinvestigator (2017), Commons PD-textlogo
 // https://commons.wikimedia.org/wiki/File:Resources_Development_Administration_(RDA).svg
@@ -145,7 +145,7 @@ static class Brand {
     }
 }
 
-enum Link { Starting, Waiting, Disabled, Distant, Ready, Live, Processing, Error }
+enum Link { Starting, Waiting, Disabled, Distant, Ready, Live, Processing, Error, Testing, TestMatched, TestHeard, TestMiss, TestSilent, TestError }
 
 class Display:Form {
     const int W=648,H=496;
@@ -158,10 +158,88 @@ class Display:Form {
     int level;
     string channel;
     readonly Button minimize,close,monitorTab,guideTab;
+    protected readonly Button testMic;
+    readonly Button pickMic;
+    protected string inputId=MicChoice.Load();
+    bool ShowInput {get{return !showGuide&&(link==Link.Waiting||link==Link.Disabled||HasTestResult||IsTesting);}}
+    protected void SetMicCaption(MicChoice choice){
+        string name=choice==null?"Unavailable · Select a microphone":choice.Caption;
+        if(choice!=null){
+            name=name.Replace("Virtual Audio Device (WDM) — Microfoon","Virtual Audio")
+                .Replace("Virtual Audio Device (WDM) — Microphone","Virtual Audio");
+        }
+        pickMic.Text="  MIC    "+name;
+        pickMic.AccessibleName="Select microphone. "+name;
+    }
+    void RefreshInput(){
+        try{SetMicCaption(MicChoice.Find(inputId));}
+        catch{SetMicCaption(null);}
+    }
+    void PickInput(){
+        if(IsTesting||!ShowInput)return;
+        var menu=new ContextMenuStrip();
+        menu.Font=new Font("Segoe UI",14*factor,FontStyle.Regular,GraphicsUnit.Pixel);
+        menu.Closed+=delegate{BeginInvoke((Action)delegate{menu.Dispose();});};
+        try{
+            foreach(MicChoice item in MicChoice.Sources.Choices()){
+                MicChoice choice=item;
+                var entry=new ToolStripMenuItem(choice.Caption.Replace("&","&&"));
+                entry.Checked=choice.Id==inputId;
+                entry.Click+=delegate{
+                    inputId=choice.Id;
+                    SetMicCaption(choice);
+                    bool saved=MicChoice.Remember(inputId);
+                    State(Link.Waiting,"","",saved?"Click Test microphone and say “Squad”.":"Input selected for this session. Could not save your choice.",true);
+                };
+                menu.Items.Add(entry);
+                if(item.Id=="")menu.Items.Add(new ToolStripSeparator());
+            }
+            menu.Show(pickMic,new Point(0,pickMic.Height));
+        }catch(Exception){
+            menu.Dispose();
+            State(Link.TestError,"","","Could not list devices. Reconnect your microphone and try again.");
+        }
+    }
+    protected int signalPeak;
+    protected void HeardHint(string words){
+        if(!IsTesting)return;
+        detail="Possible words  /  “"+words+"”";
+        AccessibleDescription=Headline()+". "+detail;
+        Invalidate();
+    }
+    protected bool IsTesting {get{return link==Link.Testing;}}
+    protected bool HasTestResult {get{return link==Link.TestMatched||link==Link.TestHeard||link==Link.TestMiss||link==Link.TestSilent||link==Link.TestError;}}
+    bool Listening {get{return link==Link.Live||IsTesting;}}
+    protected virtual void TestClick(){}
+    protected virtual void CancelTest(){}
+    protected void TestCountdown(int seconds){
+        var label="Cancel test  /  "+seconds+"s";
+        if(testMic.Text!=label)testMic.Text=label;
+    }
+    void TestButton(){
+        pickMic.Visible=ShowInput;
+        pickMic.TabStop=!IsTesting;
+        pickMic.Cursor=IsTesting?Cursors.Default:Cursors.Hand;
+        pickMic.ForeColor=IsTesting?Dim:TextWhite;
+        testMic.Visible=!showGuide;
+        testMic.Enabled=IsTesting||HasTestResult||link==Link.Waiting||link==Link.Disabled;
+        if(!IsTesting)testMic.Text=HasTestResult?"Test again":"Test microphone";
+        else TestCountdown(8);
+        testMic.AccessibleName=IsTesting?"Cancel microphone test":testMic.Text;
+        testMic.BackColor=IsTesting?Color.FromArgb(60,47,24):Gold;
+        testMic.ForeColor=IsTesting?Gold:Brand.Base;
+        testMic.FlatAppearance.BorderSize=IsTesting?1:0;
+        testMic.FlatAppearance.BorderColor=Gold;
+        testMic.FlatAppearance.MouseOverBackColor=IsTesting?Color.FromArgb(84,64,28):Color.FromArgb(255,214,119);
+        testMic.FlatAppearance.MouseDownBackColor=IsTesting?Brand.Base:Color.FromArgb(211,158,55);
+    }
     readonly CommandShelf shelf;
     bool showGuide;
     void Choose(bool guide,bool find=false){
+        if(guide&&IsTesting)CancelTest();
         showGuide=guide;
+        testMic.Visible=!guide;
+        pickMic.Visible=ShowInput;
         shelf.Visible=guide;
         monitorTab.ForeColor=guide?Dim:TextWhite;
         guideTab.ForeColor=guide?TextWhite:Dim;
@@ -173,6 +251,7 @@ class Display:Form {
         Invalidate();
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+        if(IsTesting&&keyData==Keys.Escape){CancelTest();return true;}
         if(keyData==(Keys.Control|Keys.F)){Choose(true,true);return true;}
         if(keyData==(Keys.Control|Keys.Tab)){Choose(!showGuide);return true;}
         if(showGuide){
@@ -207,6 +286,29 @@ class Display:Form {
             b.Font=new Font("Segoe UI",15*factor,FontStyle.Bold,GraphicsUnit.Pixel);
             b.Cursor=Cursors.Hand;b.AccessibleRole=AccessibleRole.PageTab;
         }
+        pickMic=Tool("Select microphone","",delegate{PickInput();},false);
+        pickMic.SetBounds(Px(24),Px(272),Px(407),Px(34));
+        pickMic.Font=new Font("Segoe UI",14*factor,FontStyle.Bold,GraphicsUnit.Pixel);
+        pickMic.Cursor=Cursors.Hand;pickMic.TextAlign=ContentAlignment.MiddleLeft;
+        pickMic.UseMnemonic=false;pickMic.AutoEllipsis=true;
+        pickMic.Padding=new Padding(0,0,Px(25),0);
+        pickMic.FlatAppearance.BorderSize=1;pickMic.FlatAppearance.BorderColor=Line;
+        pickMic.BackColor=Color.FromArgb(24,40,34);
+        pickMic.Paint+=delegate(object src,PaintEventArgs e){
+            using(var pen=new Pen(Gold,1.5f*factor)){
+                int x=pickMic.Width-Px(17),y=pickMic.Height/2;
+                e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+                e.Graphics.DrawLines(pen,new[]{new Point(x-Px(4),y-2),new Point(x,y+2),new Point(x+Px(4),y-2)});
+            }
+        };
+        RefreshInput();
+        Activated+=delegate{if(!IsTesting)RefreshInput();};
+        testMic=Tool("Test microphone","Test microphone",delegate{TestClick();},false);
+        testMic.SetBounds(Px(443),Px(272),Px(181),Px(34));
+        testMic.Font=new Font("Segoe UI",15*factor,FontStyle.Bold,GraphicsUnit.Pixel);
+        testMic.Cursor=Cursors.Hand;
+        testMic.AccessibleDescription="Check a spoken command locally without sending it to the game. Escape cancels.";
+        TestButton();
         shelf=new CommandShelf(factor);shelf.Visible=false;Controls.Add(shelf);
         monitorTab.BackColor=Color.FromArgb(24,40,34);guideTab.ForeColor=Dim;
         close.SetBounds(Px(W-56),Px(17),Px(36),Px(32));
@@ -219,16 +321,19 @@ class Display:Form {
         var point=PointToClient(new Point(unchecked((short)pos),unchecked((short)(pos>>16))));
         if(point.Y>=0 && point.Y<Px(66) && point.X<Px(252))m.Result=(IntPtr)2;
     }
-    protected void State(Link next,string scope="",string bind="",string note=""){
+    protected void State(Link next,string scope="",string bind="",string note="",bool reset=false){
+        // Keep the last local result readable during the idle game poll.
+        if(!reset&&next==Link.Waiting&&HasTestResult)return;
         if(next==link&&mode==scope&&voiceKey==bind&&detail==note)return;
         link=next;mode=scope;voiceKey=bind;detail=note;
-        if(next!=Link.Live)level=0;
+        if(!Listening)level=0;
+        TestButton();
         if(next==Link.Waiting||next==Link.Disabled||next==Link.Error){last="";channel=null;}
         AccessibleDescription=Headline()+". "+Hint();
         Invalidate();
     }
     protected void Level(int value){
-        if(link!=Link.Live||showGuide||Math.Abs(level-value)<2)return;
+        if(!Listening||showGuide||level==value||(value!=0&&Math.Abs(level-value)<2))return;
         level=value;Invalidate(new Rectangle(Px(24),Px(85),Px(600),Px(180)));
     }
     protected void Accepted(string op,string phrase){
@@ -236,6 +341,12 @@ class Display:Form {
     }
     string Headline(){
         switch(link){
+            case Link.Testing:return "Listening for a command";
+            case Link.TestMatched:return "Phrase recognized";
+            case Link.TestHeard:return "Test phrase heard";
+            case Link.TestMiss:return "Sound detected";
+            case Link.TestSilent:return "No voice detected";
+            case Link.TestError:return "Microphone unavailable";
             case Link.Waiting:return "Waiting for Garry’s Mod";
             case Link.Disabled:return "Voice link inactive";
             case Link.Distant:return "No one in earshot";
@@ -249,9 +360,13 @@ class Display:Form {
     string Hint(){
         if(detail!="")return detail;
         switch(link){
-            case Link.Waiting:return "Join a game with RDA NextBots. Keep the game window active.";
+            case Link.Testing:return "Say “Squad” alone or try “Squad, on me” or “Pilot, take off”.";
+            case Link.TestSilent:return "Check mute or select a different microphone below. Then try again.";
+            case Link.TestMiss:return "Your mic picked up sound. Try a short phrase from Commands in English.";
+            case Link.TestError:return "Check the Windows input device and microphone access for desktop apps.";
+            case Link.Waiting:return "Select a microphone below and test it before joining a game.";
             case Link.Disabled:return "In Q → RDA SEC-OPS → Voice & subtitles, enable “Use RDA Voice on this PC”.";
-            case Link.Distant:return "Move closer to Parker, your troops or a pilot.";
+            case Link.Distant:return "Move closer to Grace, Parker, Quaritch, your troops or a pilot.";
             case Link.Ready:return "Hold your GMod voice key, speak clearly, then release.";
             case Link.Live:return "Normal voice chat is active. Others may hear you.";
             case Link.Processing:return "Matching your words to nearby listeners.";
@@ -259,7 +374,25 @@ class Display:Form {
         }
     }
     string Scope(){
+        if(IsTesting||HasTestResult)return "MIC TEST  /  LOCAL ONLY";
+        if(mode=="g")return "DR. GRACE AUGUSTINE";
+        if(mode.Contains("g")){
+            var names=new List<string>{"GRACE"};
+            if(VoiceSignal.HasParker(mode))names.Add("PARKER");
+            if(mode.Contains("q"))names.Add("QUARITCH");
+            if(VoiceSignal.HasSquad(mode))names.Add("SQUAD");
+            if(mode.Contains("a"))names.Add("PILOT");
+            return String.Join(" + ",names);
+        }
         switch(mode){
+            case "q":return "COL. MILES QUARITCH";
+            case "pq":return "PARKER + QUARITCH";
+            case "sq":return "SQUAD + QUARITCH";
+            case "aq":return "PILOT + QUARITCH";
+            case "psq":case "bq":return "PARKER + SQUAD + QUARITCH";
+            case "paq":return "PARKER + PILOT + QUARITCH";
+            case "saq":return "SQUAD + PILOT + QUARITCH";
+            case "psaq":return "PARKER + QUARITCH + SQUAD + PILOT";
             case "b":return "PARKER + SQUAD"; case "psa":return "PARKER + SQUAD + PILOT";
             case "p":return "PARKER SELFRIDGE"; case "s":return "YOUR SQUAD";
             case "a":return "PILOT";case "pa":return "PARKER + PILOT";case "sa":return "SQUAD + PILOT";
@@ -317,8 +450,25 @@ class Display:Form {
         g.Restore(saved);
     }
     void Instructions(Graphics g,int x,bool team){
-        bool pilot=mode.Contains("a")&&(team?mode=="pa":mode!="pa");
-        bool near=pilot||mode=="b"||mode.Contains(team?"s":"p");
+        bool officer=mode.Contains("q");
+        bool doctor=mode.Contains("g");
+        if(doctor&&team==officer){
+            Emblem(g,x,319,false,Lime);
+            DrawText(g,"Dr. Grace Augustine",x+33,318,247,26,17,TextWhite,true);
+            DrawText(g,"“Grace, tell me about Pandora.”",x,353,284,24,15,Pale);
+            DrawText(g,"“Grace, tell me about avatars.”",x,378,284,24,15,Pale);
+            return;
+        }
+        if(officer&&!team){
+            Emblem(g,x,319,false,Lime);
+            DrawText(g,"Col. Miles Quaritch",x+33,318,247,26,17,TextWhite,true);
+            DrawText(g,"“Colonel, what are my orders?”",x,353,284,24,15,Pale);
+            DrawText(g,"“Quaritch, how are you?”",x,378,284,24,15,Pale);
+            return;
+        }
+        bool pilot=officer||doctor?mode.Contains("a")&&!VoiceSignal.HasSquad(mode):mode.Contains("a")&&(team?mode=="pa":mode!="pa");
+        if((officer||doctor)&&!VoiceSignal.HasSquad(mode)&&VoiceSignal.HasParker(mode))team=false;
+        bool near=pilot||(team?VoiceSignal.HasSquad(mode):VoiceSignal.HasParker(mode));
         var c=near?Lime:Gold;
         if(pilot){
             using(var line=new Pen(c,1.8f){LineJoin=LineJoin.Round}){
@@ -333,14 +483,14 @@ class Display:Form {
         }
         Emblem(g,x,319,team,c);
         DrawText(g,team?"Your squad":"Parker Selfridge",x+33,318,247,26,17,TextWhite,true);
-        DrawText(g,team?"“Single column on me.”":"“Parker, where are the trucks?”",x,353,284,24,15,Pale);
-        DrawText(g,team?"“Squad, hold.”":"“Selfridge, are we on time?”",x,378,284,24,15,Pale);
+        DrawText(g,team?"“Single column on me.”":"“Parker, how are you?”",x,353,284,24,15,Pale);
+        DrawText(g,team?"“Squad, hold.”":"“Selfridge, are we making money?”",x,378,284,24,15,Pale);
     }
     protected override void OnPaint(PaintEventArgs e){
         base.OnPaint(e);
         var g=e.Graphics;g.ScaleTransform(factor,factor);
         g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
-        Color indicator=link==Link.Error?Color.FromArgb(245,127,99):link==Link.Live||link==Link.Ready?Lime:Gold;
+        Color indicator=link==Link.Error||link==Link.TestError?Color.FromArgb(245,127,99):Listening||link==Link.Ready||link==Link.TestMatched||link==Link.TestHeard?Lime:Gold;
         Fill(g,0,0,W,H,Brand.Base);
         Brand.Draw(g,24,12,100);
         Fill(g,140,17,1,32,Line);
@@ -361,30 +511,36 @@ class Display:Form {
         Rule(g,607,86,17,Dim); Fill(g,623,86,1,16,Dim);
         Rule(g,607,263,17,Dim); Fill(g,623,248,1,16,Dim);
         using(var lamp=new SolidBrush(indicator))g.FillEllipse(lamp,46,109,8,8);
-        DrawText(g,Scope(),64,104,235,20,13,indicator,true,true);
+        DrawText(g,Scope(),64,104,360,20,13,indicator,true,true);
         DrawText(g,Headline(),44,129,398,39,27,TextWhite,true);
         DrawText(g,Hint(),46,173,353,49,15,Pale,false,false,true);
         for(int i=0;i<47;i++)Fill(g,46+i*7,229,5,i%5==0?11:7,level>i*100/47?indicator:i%5==0?Color.FromArgb(85,109,93):Line);
         ScopeArt(g,indicator,level);
         string keyLabel=String.IsNullOrEmpty(voiceKey)||voiceKey=="unbound"?"GMOD VOICE KEY":voiceKey.ToUpperInvariant().Replace("MOUSE","MOUSE ");
-        var instruction="HOLD  /  "+keyLabel;
-        DrawText(g,instruction,25,281,223,20,13,Gold,true,true);
-        Rule(g,209,288,412,Line);Fill(g,620,286,3,5,Gold);
+        if(!ShowInput){
+            DrawText(g,"HOLD  /  "+keyLabel,25,281,270,20,13,Gold,true,true);
+            Rule(g,303,288,128,Line);Fill(g,429,286,3,5,Gold);
+        }
         Instructions(g,28,true);Instructions(g,340,false);
         Fill(g,319,319,1,80,Line);
         Rule(g,24,416,600,Line);
-        if(String.IsNullOrEmpty(last)){
+        if(IsTesting||HasTestResult){
+            DrawText(g,"TEST",27,432,65,20,12,Gold,true,true);
+            string signal=signalPeak==0?"No signal yet":"Peak "+signalPeak+" / 100";
+            var note=IsTesting?"Esc cancels. No orders go to the game.":link==Link.TestError?"Check the input above and try again.":(signalPeak==0?"No signal measured":signal)+"    /    No orders sent.";
+            DrawText(g,note,98,429,516,25,14,TextWhite);
+        }else if(String.IsNullOrEmpty(last)){
             DrawText(g,"SETUP",27,432,83,20,12,Gold,true,true);
             DrawText(g,"Q → RDA SEC-OPS → Voice & subtitles → Use RDA Voice on this PC",98,429,534,25,14,TextWhite);
         }else{
-            DrawText(g,channel=="parker"?"PARKER":channel=="pilot"?"PILOT":"SQUAD",27,432,83,20,12,Gold,true,true);
+            DrawText(g,channel=="parker"?"PARKER":channel=="quaritch"?"QUARITCH":channel=="grace"?"GRACE":channel=="pilot"?"PILOT":"SQUAD",27,432,83,20,12,Gold,true,true);
             DrawText(g,last,98,429,510,25,14,TextWhite);
         }
         }
-        string active=link==Link.Live?"MIC ACTIVE":"MIC CLOSED";
-        DrawText(g,active,27,464,124,20,12,link==Link.Live?Lime:Dim,true,true);
+        string active=Listening?"MIC ACTIVE":"MIC CLOSED";
+        DrawText(g,active,27,464,124,20,12,Listening?Lime:Dim,true,true);
         DrawText(g,"English    /    Local recognition    /    No audio saved",153,464,413,20,12,Dim,false,true);
-        DrawText(g,"0.7.17",577,464,55,20,12,Dim,false,true);
+        DrawText(g,"0.7.29",577,464,55,20,12,Dim,false,true);
         using(var frame=new Pen(Line,1))g.DrawRectangle(frame,0,0,W-1,H-1);
         Fill(g,0,0,4,66,Gold);
     }
@@ -395,8 +551,8 @@ class Display:Form {
         readonly float factor;
         const int W=600,H=369,ListTop=106,ListBottom=363;
         const int Window=ListBottom-ListTop;
-        static readonly string[] Filters={"All","Squad","Individuals","Pilots","Parker"};
-        static readonly int[] L={0,76,197,362,475,608};
+        static readonly string[] Filters={"All","Squad","Individuals","Pilots","Parker","Quaritch","Grace"};
+        static readonly int[] L={0,54,137,252,326,410,517,608};
         readonly TextBox query;
         readonly List<Entry> items=new List<Entry>();
         readonly Color PanelDark=Color.FromArgb(22,37,33);
@@ -436,7 +592,7 @@ class Display:Form {
         static bool Matches(Guide.Row row,int filter){
             if(filter==1)return row.Mode=="s"||row.Mode=="u"||row.Mode=="i"&&row.Canonical!="you two on me";
             if(filter==2)return row.Mode=="u"||row.Mode=="i"&&row.Canonical!="full squad on me";
-            return filter==0||filter==3&&row.Mode=="a"||filter==4&&row.Mode=="p";
+            return filter==0||filter==3&&row.Mode=="a"||filter==4&&row.Mode=="p"||filter==5&&row.Mode=="q"||filter==6&&row.Mode=="g";
         }
         public void Filter(int value){selected=value;Rebuild(true);}
         void Rebuild(bool reset){
@@ -504,7 +660,7 @@ class Display:Form {
         }
         int Segment(int x,int y){
             if(y<46||y>75)return -1;
-            for(int i=0;i<5;i++)if(x>=L[i]&&x<L[i+1]-7)return i;
+            for(int i=0;i<Filters.Length;i++)if(x>=L[i]&&x<L[i+1]-7)return i;
             return -1;
         }
         protected override void OnMouseDown(MouseEventArgs e){
@@ -546,7 +702,7 @@ class Display:Form {
             }
             if(k==Keys.Left||k==Keys.Right){
                 if(query.Focused)return false;
-                Filter((selected+(k==Keys.Right?1:4))%5);return true;
+                Filter((selected+(k==Keys.Right?1:Filters.Length-1))%Filters.Length);return true;
             }
             if(items.Count==0)return false;
             if(k==Keys.Down||k==Keys.Up){
@@ -577,7 +733,7 @@ class Display:Form {
             else DrawText(g,"CTRL + F",525,10,73,21,13,Dim,true,true);
             using(var font=new Font("Segoe UI",14,FontStyle.Bold,GraphicsUnit.Pixel))
             using(var center=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center}){
-                for(int i=0;i<5;++i){
+                for(int i=0;i<Filters.Length;++i){
                     int w=L[i+1]-L[i]-8;
                     Fill(g,L[i],46,w,29,i==selected?Color.FromArgb(62,76,44):PanelDark);
                     if(i==selected){Fill(g,L[i],46,3,29,Gold);Rule(g,L[i],74,w,Gold);}
@@ -629,7 +785,7 @@ class Display:Form {
             Search("no matched phrases xxxyyyzzz");
             if(Count!=0)throw new InvalidOperationException("Command search failed.");
             Search("");
-            for(int i=1;i<5;i++){
+            for(int i=1;i<Filters.Length;i++){
                 Filter(i);
                 if(Count==0||items.Any(e=>!Matches(e.Row,i)))throw new InvalidOperationException("Empty or invalid filter: "+Filters[i]);
             }
@@ -667,7 +823,20 @@ class Display:Form {
                 if(state==Link.Live)form.Level(62);
                 form.Snapshot(directory,state.ToString());
             }
+            form.State(Link.Testing);form.Level(54);form.signalPeak=67;form.TestCountdown(6);
+            form.Snapshot(directory,"ListeningTest");
+            form.State(Link.TestMatched,"","","Pilot  /  “pilot take off”");form.Snapshot(directory,"TestMatched");
+            form.State(Link.TestHeard,"","","“squad hold off”    Practice only. No order sent.");form.Snapshot(directory,"TestHeard");
+            form.State(Link.TestHeard,"","","“squad”    Squad heard. No order sent.");form.Snapshot(directory,"SquadHeard");
+            form.State(Link.TestMiss,"","","Possible words  /  “take office”. No exact match.");form.Snapshot(directory,"TestMiss");
+            form.signalPeak=0;form.State(Link.TestSilent);form.Snapshot(directory,"TestSilent");
+            form.State(Link.TestError);form.Snapshot(directory,"TestError");
             form.State(Link.Ready,"psa","x");form.Snapshot(directory,"Crew");
+            form.State(Link.Ready,"psaq","mouse5");form.Accepted("quaritch","Quaritch what about Parker");
+            form.Snapshot(directory,"Colonel");
+            form.State(Link.Ready,"psaqg","mouse5");form.Accepted("grace","Grace tell me about Pandora");
+            form.Snapshot(directory,"GraceNearby");
+            form.State(Link.Ready,"pq","mouse5");form.Snapshot(directory,"Both");
             form.State(Link.Waiting);
             form.Choose(true);
             foreach(Control item in form.shelf.Controls){var handle=item.Handle;}
@@ -678,6 +847,8 @@ class Display:Form {
             form.shelf.Toggle(2);form.Snapshot(directory,"Landing");
             form.shelf.Filter(2);form.Snapshot(directory,"Individuals");
             form.shelf.Filter(4);form.Snapshot(directory,"Parker");
+            form.shelf.Filter(5);form.Snapshot(directory,"Quaritch");
+            form.shelf.Filter(6);form.Snapshot(directory,"Grace");
             form.shelf.Filter(0);form.shelf.Search("land");form.Snapshot(directory,"Search");
             form.shelf.Search("unrecognized example");form.Snapshot(directory,"NoResults");
             form.Choose(false);

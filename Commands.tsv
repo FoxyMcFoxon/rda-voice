@@ -42,3 +42,28 @@ Pilots	Unload	a	pilot unload troops	pilot let us out|pilot unload|pilot drop us 
 Pilots	Attack area	a	pilot attack that area	pilot attack there|pilot attack that position|pilot engage that area|pilot engage that position|pilot attack my mark|pilot fire on my mark|pilot provide fire support|pilot attack the area	Pilot, attack that area	Aim at the area. Requires an armed aircraft.
 Parker	Get his attention	p	parker	selfridge|mr selfridge|parker selfridge	Selfridge	Stand near Parker in clear view. Say his name first.
 Parker	Ask a question	p	parker where are the trucks	selfridge are we making money|parker how are you|parker why are you playing golf	Parker, where are the trucks?	Ask a short question about his work, the mine, the base or his golf. Answers use recorded dialogue.
+Quaritch	Call the Colonel	q	colonel	quaritch|miles quaritch|colonel quaritch|colonel miles quaritch	Colonel	Stand near Quaritch with a clear line of sight. Start a question with Colonel or Quaritch.
+Quaritch	Check in	q	colonel how are you	quaritch how are you doing|hello colonel	Colonel, how are you?	Ask how the Colonel is doing.
+Quaritch	Introduction	q	colonel who are you	quaritch who are you	Quaritch, who are you?	Ask for an introduction.
+Quaritch	Report for duty	q	colonel reporting in	colonel report in|quaritch reporting for duty	Colonel, reporting in	Check in with the Colonel.
+Quaritch	Status	q	colonel status report	colonel status|colonel what is the status	Colonel, status report	Ask for a situation report.
+Quaritch	Orders	q	colonel what are my orders	quaritch orders|colonel what are our orders	Colonel, what are my orders?	Ask for a briefing. This conversation does not issue orders to troops.
+Quaritch	Security	q	colonel how is security	quaritch security report|colonel what about security	Colonel, how is security?	Ask about security at Hell’s Gate.
+Quaritch	Patrol	q	colonel where is the patrol	colonel tell me about the patrol|colonel what about patrols	Colonel, where is the patrol?	Ask about patrols.
+Quaritch	Pilots	q	colonel what about the pilots	colonel tell me about the pilots|colonel how are the pilots	Colonel, what about the pilots?	Ask the Colonel about aircrew. Address a pilot directly for flight orders.
+Quaritch	Base	q	colonel how is the base	colonel tell me about the base|quaritch how is hells gate	Colonel, how is the base?	Ask about base operations.
+Quaritch	Mine	q	colonel how is the mine	colonel what about the mine|quaritch tell me about the mine	Colonel, how is the mine?	Ask about the mine.
+Quaritch	Pandora	q	colonel tell me about pandora	colonel what about pandora	Colonel, tell me about Pandora	Ask about Pandora.
+Quaritch	Wildlife	q	colonel tell me about the wildlife	colonel what about the wildlife|quaritch what about the animals	Colonel, tell me about the wildlife	Ask about local wildlife.
+Quaritch	Na’vi	q	colonel tell me about the navi	colonel what about the navi|colonel tell me about the na vi|colonel what about the na vi	Colonel, tell me about the Na’vi	Ask about the Na’vi.
+Quaritch	Parker	q	colonel what about parker	quaritch tell me about parker|colonel what about selfridge	Colonel, what about Parker?	Mentioning Parker after the Colonel’s name keeps your question with the Colonel.
+Quaritch	Joke	q	colonel tell me a joke	quaritch tell me a joke	Colonel, tell me a joke	Ask for a joke.
+Quaritch	Thanks	q	colonel thank you	quaritch thanks	Colonel, thank you	Thank the Colonel.
+Quaritch	Sign off	q	colonel goodbye	colonel see you later|quaritch goodbye	Colonel, goodbye	End the conversation.
+Grace	Say hello	g	grace	hello grace|doctor augustine|hey grace|grace augustine	Hello, Grace	Stand close enough to talk to Dr. Augustine. Say Grace or Doctor Augustine before your question.
+Grace	Avatar Program	g	grace how does the avatar program work	grace tell me about the avatar program|grace tell me about avatars|doctor augustine how does the link work|grace what is the avatar program	Grace, how does the Avatar Program work?	Ask about the link between operators and their avatars. This does not start a link session.
+Grace	Pandora	g	grace what connects the trees on pandora	grace tell me about pandora|grace tell me about nature|doctor augustine tell me about the forest|grace how do trees talk to each other	Grace, tell me about Pandora	Ask how trees and their roots communicate.
+Grace	Wildlife	g	grace what should i watch for in the wild	grace tell me about wildlife|grace what about the animals|grace tell me about the wildlife|doctor augustine why is the forest quiet	Grace, what should I watch for in the wild?	Ask about the warning signs to look for around animals.
+Grace	Plants	g	grace what did you notice about the plants	grace tell me about the plants|grace what about the roots	Grace, what did you notice about the plants?	Ask about how plants share nutrients.
+Grace	Field samples	g	grace can i help collect samples	grace what samples do you need|grace can i collect a leaf	Grace, can I help collect samples?	Find out what to collect without damaging a living plant.
+Grace	Light	g	grace what happened to the light	grace why do the plants glow|grace what about the lights	Grace, what happened to the light?	Ask what happens when you walk through glowing plants.
